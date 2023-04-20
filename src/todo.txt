@@ -1,0 +1,57 @@
+todo decorator tag to replace inference with facts at load time. --> @ in the inference name
+todo option keyword to expand all false facts at load time. --> @world <open> / <closed>
+
+
+
+
+Adding terms
+Every term recorded in the fact-base as a function with a unique number.
+Every occurrence of the term in the fact base then uses that number. There is no searching at all.
+We can then add facts, inferences and actions to a term. The goal is we can index into a term and get to all related functions quickly.
+Each added fact, inference and action must have the same number of arguments as the original term or a "argument number mismatch" error is generated.
+
+Evaluation
+Each fact/inference/action is given its own set of results which are computed during evaluation.
+The result set for a fact is all the fact values that are true for that fact.
+When evaluating an inference, the results for each condition are fetched and then filtered by the goal arguments.
+The filtered results are then merged with the next condition: joins for positive AND conditions, difference for AND NOT conditions.
+If more than one fact/inference/action exists, the results from each are added together.
+Once the evaluation is complete, the status is marked as True if results exist, and False otherwise. If the expression is then negated, the result is inverted.
+
+Order of evaluation
+Inferences which carry multiple function are ordered so all affirmative conditions are evaluated first, followed by all negated ones.
+
+Early exit
+We can early exit from inferences which have only affirmative clauses, and we encounter a clause with no results.
+We can early exit from inferences which have only negations remaining, and we have no results left.
+
+Evaluation pass
+We have a pass bit globally which identifies the current evaluation pass.
+The result set associated with a function carries a pass bit whose value identifies the pass for which it is considered valid.
+Any new additions or deletions to a function are marked with PASS XOR 1 rendering the results invalid.
+Once the changes are made, we reevaluate the fact-base ...
+    We invert the global pass bit.
+    Any re-evaluation of a given function which encounters a dependent function that has a different pass bit will be re-computed and the pass bit inverted.
+    Any re-evaluation which completes without ever encountering a different pass bit has the pass bit updated without being recomputed.
+    Any actions triggered by the reevaluation are buffered in a queue and applied prior to the next pass.
+
+Access by category
+For IterativeWidth, list of facts a node -->
+When evaluating a node, list of actions to evaluate --> maintain as a separate list of function IDs.
+When evaluating a node, query goal from user command.
+When evaluating anything, ask if the current condition is an inference to avoid infinite loops.
+
+Areas to investigate
+Need to investigate when duplicates arise and see if we can make it faster, or at least remove them only when we know they are there.
+Investigate when to use hash joins.
+Investigate IterativeWidth to make it faster.
+
+
+
+Conclusion:
+factbase as a list terms, each term points to a list of functions, potentially empty. Index into table is term ID.
+Companion Hashtable of terms where each entry holds term id (index into function table). Used only when loading factbase. No need thereafter.
+
+
+
+

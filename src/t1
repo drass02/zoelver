@@ -1,0 +1,61 @@
+# General Inferences
+corridor(from, to): corridor(to, from)
+locked(from, to): locked(to, from)
+risky(from, to): risky(to, from)
+lockcolor(from, to, color): lockcolor(to, from, color)
+unlock(from, to, key, color): unlock(to, from, key, color)
+move: heroat(from), corridor(from, to), !locked(from, to), !risky(from, to)
+# Allowed Actions
+unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
+pickup(room, key): heroat(room), keyat(key, room), arm(free) > !keyat(key, room), !arm(free), holding(key)
+safemove(from, to): move(from, to), !risky(from, to) > !heroat(from), heroat(to)
+riskymove(from, to): move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to)
+drop(room, key): holding(key), heroat(room) > keyat(key, room), arm(free), !holding(key)
+clean(room): messy(room) > !messy(room)
+
+# Problem 1 Maze
+corridor(a2, b2)
+corridor(b2, c2)
+corridor(c2, d2)
+corridor(c2, c1)
+corridor(b2, b3)
+corridor(b3, b4)
+corridor(c2, c3)
+corridor(c3, c4)
+corridor(c3, b3)
+corridor(c4, b4)
+corridor(c4, d4)
+
+keyat(key1, b2)
+keycolor(key1, red)
+keyat(key2, b4)
+keycolor(key2, yellow)
+keyat(key3, d2)
+keycolor(key3, rainbow)
+keyat(key4, d4)
+keycolor(key4, purple)
+
+locked(c2, c1)
+lockcolor(c2, c1, rainbow)
+
+locked(b3, b4)
+lockcolor(b3, b4, red)
+risky(b3, b4)
+
+locked(b4, c4)
+lockcolor(b4, c4, red)
+risky(b4, c4)
+
+locked(c4, d4)
+lockcolor(c4, d4, yellow)
+
+locked(c2, d2)
+lockcolor(c2, d2, purple)
+
+# Starting position
+heroat(a2)
+arm(free)
+treasureat(c1)
+
+# Goal
+goal(room): heroat(room), treasureat(room)
