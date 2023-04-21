@@ -1,245 +1,112 @@
-use std::fmt;
-use std::fmt::Formatter;
+// Zoelver main
+
+use std::fs;
 use std::io;
 use std::io::Write;
 use std::fmt::Write as FmtWrite;
-use symbol::Symbol;
-use crate::CmdReturn::{CmdFunc, CmdHelp, CmdNone};
+use CmdReturn::{CmdFunc, CmdHelp, CmdInvalid, CmdNone};
+use factbase::FactBase;
+use parse::load_file;
 
-// FactBase Definitions
-
-struct Argument {
-    name: Symbol,
-    is_literal: bool,
-}
-impl Argument {
-    fn new(name:Symbol, is_literal: bool) -> Argument {
-        Self { name, is_literal}
-    }
-}
-impl fmt::Display for Argument {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        if self.is_literal {
-            write!(f, "=").unwrap();
-        }
-        write!(f, "{}", self.name)
-    }
-}
-struct Term {
-    name: Symbol,
-    is_negation: bool,
-    arguments: Vec<Argument>,
-}
-impl Term {
-    fn new(name: Symbol, is_negation: bool, arguments: Vec<Argument>) -> Term {
-        Self { name, is_negation, arguments }
-    }
-}
-impl fmt::Display for Term {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        if self.is_negation {
-            write!(f, "!").unwrap();
-        }
-        write!(f, "{}(", self.name).unwrap();
-        for a in self.arguments.iter().take(1) {
-            write!(f, "{}", a).unwrap();
-        }
-        for a in self.arguments.iter().skip(1) {
-            write!(f, ", {}", a).unwrap();
-        }
-        write!(f, ")")
-    }
-}
-
-struct Condition {
-    term: Term,
-    is_negation: bool,
-    from_arg_map: Vec<u8>,
-    to_arg_map: Vec<u8>,
-    marge_map: Vec<u8>
-}
-// impl Condition {
-//     fn is_negation(&self) -> bool{
-//         self.is_negation
-//     }
-// }
-struct Assertion {
-    term: Term,
-    is_negation: bool,
-    to_arg_map: Vec<u8>
-}
-struct Function {
-    term: Term,
-    conditions: Vec<Condition>,
-    assertions: Vec<Assertion>
-}
-impl Function {
-    fn new(term:Term) -> Function {
-        Self {term, conditions: vec![], assertions: vec![] }
-    }
-    // fn is_fact(&self) -> bool {
-    //     self.conditions.len() == 0
-    // }
-    // fn is_inference(&self) -> bool {
-    //     self.conditions.len() > 0
-    // }
-    // fn is_multi_inference(&self) -> bool {
-    //     self.conditions.len() > 1
-    // }
-    // fn is_action(&self) -> bool {
-    //     self.assertions.len() != 0
-    // }
-}
-impl fmt::Display for Function {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.term).unwrap();
-        if self.conditions.len() > 0 {
-            write!(f, ":").unwrap();
-            for c in self.conditions.iter().take(1) {
-                write!(f, "{}", c.term).unwrap();
-            }
-            for c in self.conditions.iter().skip(1) {
-                write!(f, ", {}", c.term).unwrap();
-            }
-        }
-        if self.assertions.len() > 0 {
-            write!(f, "/n    > ").unwrap();
-            for a in self.assertions.iter().take(1) {
-                write!(f, "{}", a.term).unwrap();
-            }
-            for a in self.assertions.iter().skip(1) {
-                write!(f, ", {}", a.term).unwrap();
-            }
-        }
-        write!(f, "")
-    }
-}
-struct FunctionList {
-    list: Vec<Function>
-}
-impl FunctionList {
-    fn add(&mut self, function: Function) {
-        self.list.push(function);
-    }
-}
-impl fmt::Display for FunctionList {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        for function in &self.list {
-            write!(f, "{}\n", function).unwrap();
-        }
-        write!(f, "")
-    }
-}
-
-struct FactBase {
-    facts: FunctionList,
-    inferences: FunctionList,
-    actions: FunctionList
-}
-impl FactBase {
-    fn new(facts: FunctionList, inferences: FunctionList, actions: FunctionList) -> FactBase {
-        Self { facts, inferences, actions, }
-    }
-}
-impl fmt::Display for FactBase {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.facts).unwrap();
-        write!(f, "{}", self.inferences).unwrap();
-        write!(f, "{}", self.actions)
-    }
-}
-
-
-// // Fact definition
-// struct Fact<'a> {
-//     term: &'a Term,
-//     values: Vec<Symbol>,
-//     valid: u8
-// }
-// impl<'a> Fact<'a> {
-//     fn new(term: &'a Term) -> Fact { Self {term, values: vec![], valid: 0 } }
-//     fn add_values(&mut self, mut value_tuple: Vec<Symbol>) {
-//         if self.term.arguments.len() != value_tuple.len() {
-//             !panic!("Argument number mismatch.");
-//         } else {
-//             self.values.append(&mut value_tuple);
-//         }
-//     }
-// }
-// impl fmt::Display for Fact {
-//     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-//         write!(f, "{}(", self.term)
-//     }
-// }
-
-
+mod factbase;
+mod parse;
 
 const NAME: &str = "Zoelver";
 const VERSION: &str = "v0.1";
 const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 
-// Testing
-fn init(factbase: &mut FactBase) {
-    let a1 = Argument::new("a1".into(), false);
-    let b1 = Argument::new("b1".into(), false);
-    let b2 = Argument::new("b2".into(), false);
-    let b3 = Argument::new("b3".into(), false);
-    let name = "corridor".into();
-    let f1 = Function::new(Term::new(name, false, vec![a1, b1]));
-    let b1 = Argument::new("b1".into(), false);
-    let f2 = Function::new(Term::new(name, false, vec![b1, b2]));
-    let b2 = Argument::new("b2".into(), false);
-    let f3 = Function::new(Term::new(name, false, vec![b2, b3]));
-    let t1 = Term::new("hero_at".into(), false, vec![Argument::new("a1".into(), false)]);
-    factbase.facts.add(f1);
-    factbase.facts.add(Function::new(t1));
-    factbase.inferences.add(f2);
-    factbase.actions.add(f3);
+
+pub struct Mode {
+    verbose: bool,
+    trace: u32,
+    log: u32
+}
+impl Mode {
+    fn new() -> Self { Self { verbose: false , trace: 0, log: 0 } }
 }
 
-fn show_cmd(_cmd: Vec<&str>, factbase: &mut FactBase) {
+
+fn parse_file_arg(user_cmd: Vec<&str>, default: &str) -> Result<String, String> {
+    let path = match user_cmd.get(1) {
+        Some(s) => *s,
+        None => default
+    };
+    if user_cmd.get(2).is_some() {
+        return Err(String::from("Not expecting arg: <") + user_cmd[2] + ">")
+    }
+    let contents = fs::read_to_string(path);
+    match contents {
+        Ok(f) => Ok(f),
+        Err(e) => Err(String::from("Unable to open file <") +
+            path + ">: " + e.to_string().as_str())
+    }
+}
+
+
+fn show_cmd(_user_cmd: Vec<&str>, factbase: &mut FactBase, _mode: &mut Mode) -> Result <(), String> {
     println!("Zoelver Factbase");
     println!("------------------------------");
     print!("{}", factbase);
+    Ok(())
 }
 
-fn load_cmd(cmd: Vec<&str>, _factbase: &mut FactBase) {
-    print!("load command");
-    for arg in &cmd[1..] {
-        print!(" <{}>", arg);
+
+fn inpt_cmd(user_cmd: Vec<&str>, mut factbase: &mut FactBase, mode: &mut Mode) -> Result<(), String> {
+    let contents = parse_file_arg(user_cmd, "script")?;
+    for (n, l) in contents.split("\n").enumerate() {
+        if mode.verbose {
+            println!("{}: {}", n, l);
+        }
+        let line: Vec<&str> = l.split_whitespace().collect();
+        process_cmd(line, &mut factbase, mode)?;
     }
-    println!();
+    Ok(())
 }
 
-enum CmdReturn {
-    CmdNone,
+
+fn load_cmd(user_cmd: Vec<&str>, _factbase: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
+    let contents = parse_file_arg(user_cmd, "config")?;
+    load_file(contents, &mode)
+}
+
+
+fn verb_cmd(_user_cmd: Vec<&str>, _factbase: &mut FactBase, mode: &mut Mode) -> Result <(), String>{
+    mode.verbose = !mode.verbose;
+    println!("Verbose = {}", mode.verbose);
+    Ok(())
+}
+
+
+pub enum CmdReturn {
+    CmdInvalid,
     CmdHelp(String),
-    CmdFunc(fn(Vec<&str>, &mut FactBase))
+    CmdFunc(fn(Vec<&str>, &mut FactBase, &mut Mode) -> Result <(), String>),
+    CmdNone,
 }
 
-fn parse_command(cmd: &Vec<&str>) -> CmdReturn {
-    // Table to hold commands, associated service functions and help text.
+fn parse_command(user_cmd: &Vec<&str>) -> CmdReturn {
     struct Cmd {
         name: &'static str,
         desc: &'static str,
-        func: fn(Vec<&str>, &mut FactBase),
+        func: fn(Vec<&str>, &mut FactBase, &mut Mode) -> Result<(), String>,
         help: &'static str,
     }
-
     let cmd_table: Vec<Cmd> = vec![
-        Cmd { name: "help",    desc: "h[elp]        ", func: show_cmd, help: "Help", }, // help_cmd called separately
+        Cmd { name: "help",    desc: "h[elp]        ", func: no_cmd,   help: "Help", }, // help trapped in match below, call format_help.
         Cmd { name: "load",    desc: "l[oad]  <file>", func: load_cmd, help: "Load function base from <file>", },
-        Cmd { name: "input",   desc: "i[nput] <file>", func: show_cmd, help: "Input commands from <file>", },
+        Cmd { name: "input",   desc: "i[nput] <file>", func: inpt_cmd, help: "Input commands from <file>", },
         Cmd { name: "show",    desc: "s[how]        ", func: show_cmd, help: "Show the function base", },
         Cmd { name: "dump",    desc: "d[ump]        ", func: show_cmd, help: "Dump the function base for debugging", },
         Cmd { name: "query",   desc: "? <term>      ", func: show_cmd, help: "Query a <term>", },
         Cmd { name: "solve",   desc: "$ <term>      ", func: show_cmd, help: "Show the function base", },
         Cmd { name: "stats",   desc: "st[ats]       ", func: show_cmd, help: "display solve statistics", },
         Cmd { name: "trace",   desc: "t[race]       ", func: show_cmd, help: "Toggle tracing level", },
-        Cmd { name: "verbose", desc: "v[erbose]     ", func: show_cmd, help: "Toggle verbose mode", },
+        Cmd { name: "verbose", desc: "v[erbose]     ", func: verb_cmd, help: "Toggle verbose mode", },
         Cmd { name: "syntax",  desc: "sy[ntax]      ", func: show_cmd, help: "Display fact base syntax", },
+        Cmd { name: "#",       desc: "#             ", func: no_cmd,   help: "Comment.", }, // comment trapped in match below, does nothing
     ];
+    fn no_cmd(_a: Vec<&str>, _b: &mut FactBase, _c: &mut Mode) -> Result <(), String> { Ok(()) }
 
     fn format_help(cmd: &Vec<&str>, cmd_table: &Vec<Cmd>) -> String {
         let mut s = String::new();
@@ -257,42 +124,48 @@ fn parse_command(cmd: &Vec<&str>) -> CmdReturn {
 
     let com = cmd_table
         .iter()
-        .filter(|c| c.name.starts_with(cmd[0]))
+        .filter(|c| c.name.starts_with(user_cmd[0]))
         .next();
     match com {
-        Some(c) if c.name == "help" => CmdHelp(format_help(cmd, &cmd_table)),
+        Some(c) if c.name == "help" => CmdHelp(format_help(user_cmd, &cmd_table)),
+        Some(c) if c.name == "#" => CmdNone,
         Some(c) => CmdFunc(c.func),
-        None => CmdNone
+        None => CmdInvalid
     }
 }
 
+
+fn process_cmd(user_cmd: Vec<&str>, factbase: &mut FactBase, mode: &mut Mode) -> Result<(), String> {
+    if user_cmd.len() == 0 {
+        return Ok(())
+    }
+    match parse_command(&user_cmd) {
+        CmdHelp(s) => { println!("{}", s); Ok(()) },
+        CmdFunc(func) => func(user_cmd, factbase, mode),
+        CmdInvalid => Err(String::from("Invalid Command. Try h for Help.")),
+        CmdNone => Ok(())
+    }
+}
+
+
 fn main() {
 
-    let facts = FunctionList{list:vec![]};
-    let inferences = FunctionList{list:vec![]};
-    let actions = FunctionList{list:vec![]};
-    let mut factbase = FactBase::new(facts, inferences, actions);
-    init(&mut factbase);
-
     println!("{} {} - {}", NAME, VERSION, GREETING);
+
+    let mut factbase = FactBase::new();
+    let mut mode = Mode::new();
+    factbase::init(&mut factbase);
 
     let mut input_string = String::new();
     loop {
         print!("{}", PROMPT);
         io::stdout().flush().unwrap();
-        io::stdin()
-            .read_line(&mut input_string)
+        io::stdin().read_line(&mut input_string)
             .expect("Failed to read line.");
 
-        let cmd: Vec<&str> = input_string.split_whitespace().collect();
-        if cmd.len() == 0 {
-            continue;
-        }
-
-        match parse_command(&cmd) {
-            CmdHelp(s) => println!("{}", s),
-            CmdFunc(func) => func(cmd, &mut factbase),
-            CmdNone => println!("Invalid Command. Try h for help."),
+        let user_cmd:Vec<&str> = input_string.split_whitespace().collect();
+        if let Err (e) = process_cmd(user_cmd, &mut factbase, &mut mode) {
+            println!("{}", e);
         }
         input_string.clear();
     }
