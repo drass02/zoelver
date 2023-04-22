@@ -6,7 +6,7 @@ use std::io::Write;
 use std::fmt::Write as FmtWrite;
 use CmdReturn::{CmdFunc, CmdHelp, CmdInvalid, CmdNone};
 use factbase::FactBase;
-use parse::load_file;
+use parse::parse_factbase;
 
 mod factbase;
 mod parse;
@@ -27,7 +27,7 @@ impl Mode {
 }
 
 
-fn parse_file_arg(user_cmd: Vec<&str>, default: &str) -> Result<String, String> {
+fn read_file_arg(user_cmd: Vec<&str>, default: &str) -> Result<String, String> {
     let path = match user_cmd.get(1) {
         Some(s) => *s,
         None => default
@@ -46,14 +46,14 @@ fn parse_file_arg(user_cmd: Vec<&str>, default: &str) -> Result<String, String> 
 
 fn show_cmd(_user_cmd: Vec<&str>, factbase: &mut FactBase, _mode: &mut Mode) -> Result <(), String> {
     println!("Zoelver Factbase");
-    println!("------------------------------");
+    println!("----------------");
     print!("{}", factbase);
     Ok(())
 }
 
 
 fn inpt_cmd(user_cmd: Vec<&str>, mut factbase: &mut FactBase, mode: &mut Mode) -> Result<(), String> {
-    let contents = parse_file_arg(user_cmd, "script")?;
+    let contents = read_file_arg(user_cmd, "script")?;
     for (n, l) in contents.split("\n").enumerate() {
         if mode.verbose {
             println!("{}: {}", n, l);
@@ -65,9 +65,13 @@ fn inpt_cmd(user_cmd: Vec<&str>, mut factbase: &mut FactBase, mode: &mut Mode) -
 }
 
 
-fn load_cmd(user_cmd: Vec<&str>, _factbase: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
-    let contents = parse_file_arg(user_cmd, "config")?;
-    load_file(contents, &mode)
+fn load_cmd(user_cmd: Vec<&str>, factbase: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
+    let contents = read_file_arg(user_cmd, "config")?;
+    match parse_factbase(contents, factbase, &mode) {
+        Ok(_f) => println!("Factbase loaded ok."),
+        Err(e) => return Err(e)
+    };
+    Ok(())
 }
 
 
@@ -94,7 +98,7 @@ fn parse_command(user_cmd: &Vec<&str>) -> CmdReturn {
     }
     let cmd_table: Vec<Cmd> = vec![
         Cmd { name: "help",    desc: "h[elp]        ", func: no_cmd,   help: "Help", }, // help trapped in match below, call format_help.
-        Cmd { name: "load",    desc: "l[oad]  <file>", func: load_cmd, help: "Load function base from <file>", },
+        Cmd { name: "load",    desc: "l[oad]  <file>", func: load_cmd, help: "Load fact base config from <file>", },
         Cmd { name: "input",   desc: "i[nput] <file>", func: inpt_cmd, help: "Input commands from <file>", },
         Cmd { name: "show",    desc: "s[how]        ", func: show_cmd, help: "Show the function base", },
         Cmd { name: "dump",    desc: "d[ump]        ", func: show_cmd, help: "Dump the function base for debugging", },
@@ -103,7 +107,7 @@ fn parse_command(user_cmd: &Vec<&str>) -> CmdReturn {
         Cmd { name: "stats",   desc: "st[ats]       ", func: show_cmd, help: "display solve statistics", },
         Cmd { name: "trace",   desc: "t[race]       ", func: show_cmd, help: "Toggle tracing level", },
         Cmd { name: "verbose", desc: "v[erbose]     ", func: verb_cmd, help: "Toggle verbose mode", },
-        Cmd { name: "syntax",  desc: "sy[ntax]      ", func: show_cmd, help: "Display fact base syntax", },
+        Cmd { name: "syntax",  desc: "sy[ntax]      ", func: show_cmd, help: "Display config file syntax", },
         Cmd { name: "#",       desc: "#             ", func: no_cmd,   help: "Comment.", }, // comment trapped in match below, does nothing
     ];
     fn no_cmd(_a: Vec<&str>, _b: &mut FactBase, _c: &mut Mode) -> Result <(), String> { Ok(()) }
@@ -135,13 +139,13 @@ fn parse_command(user_cmd: &Vec<&str>) -> CmdReturn {
 }
 
 
-fn process_cmd(user_cmd: Vec<&str>, factbase: &mut FactBase, mode: &mut Mode) -> Result<(), String> {
+fn process_cmd(user_cmd: Vec<&str>, mut   factbase: &mut FactBase, mode: &mut Mode) -> Result<(), String> {
     if user_cmd.len() == 0 {
         return Ok(())
     }
     match parse_command(&user_cmd) {
         CmdHelp(s) => { println!("{}", s); Ok(()) },
-        CmdFunc(func) => func(user_cmd, factbase, mode),
+        CmdFunc(func) => func(user_cmd, &mut factbase, mode),
         CmdInvalid => Err(String::from("Invalid Command. Try h for Help.")),
         CmdNone => Ok(())
     }
@@ -154,7 +158,6 @@ fn main() {
 
     let mut factbase = FactBase::new();
     let mut mode = Mode::new();
-    factbase::init(&mut factbase);
 
     let mut input_string = String::new();
     loop {

@@ -1,3 +1,7 @@
+todo load command
+todo syntax command
+
+
 todo decorator tag to replace inference with facts at load time. --> @ in the inference name
 todo option keyword to expand all false facts at load time. --> @world <open> / <closed>
 

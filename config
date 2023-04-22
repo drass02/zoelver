@@ -1,20 +1,22 @@
+# Problem 1 Config File
+
 # General Inferences
 corridor(from, to): corridor(to, from)
 locked(from, to): locked(to, from)
 risky(from, to): risky(to, from)
 lockcolor(from, to, color): lockcolor(to, from, color)
 unlock(from, to, key, color): unlock(to, from, key, color)
-move: heroat(from), corridor(from, to), !locked(from, to), !risky(from, to)
+move(from, to): heroat(from), corridor(from, to), !locked(from, to)
 
 # Allowed Actions
 unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
 pickup(room, key): heroat(room), keyat(key, room), arm(free) > !keyat(key, room), !arm(free), holding(key)
 safemove(from, to): move(from, to), !risky(from, to) > !heroat(from), heroat(to)
-riskymove(from, to): move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to)
+riskymove(from, to): move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)
 drop(room, key): holding(key), heroat(room) > keyat(key, room), arm(free), !holding(key)
 clean(room): messy(room) > !messy(room)
 
-# Problem 1 Maze
+# Maze Definition
 corridor(a2, b2)
 corridor(b2, c2)
 corridor(c2, d2)
@@ -53,7 +55,7 @@ lockcolor(c4, d4, yellow)
 locked(c2, d2)
 lockcolor(c2, d2, purple)
 
-# Starting position
+# Starting state
 heroat(a2)
 arm(free)
 treasureat(c1)

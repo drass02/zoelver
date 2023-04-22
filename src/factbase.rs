@@ -4,31 +4,12 @@ use std::fmt;
 use std::fmt::Formatter;
 use symbol::Symbol;
 
-// Testing
-pub fn init(factbase: &mut FactBase) {
-    let a1 = Argument::new("a1".into(), false);
-    let b1 = Argument::new("b1".into(), false);
-    let b2 = Argument::new("b2".into(), false);
-    let b3 = Argument::new("b3".into(), false);
-    let name = "corridor".into();
-    let f1 = Function::new(Term::new(name, false, vec![a1, b1]));
-    let b1 = Argument::new("b1".into(), false);
-    let f2 = Function::new(Term::new(name, false, vec![b1, b2]));
-    let b2 = Argument::new("b2".into(), false);
-    let f3 = Function::new(Term::new(name, false, vec![b2, b3]));
-    let t1 = Term::new("hero_at".into(), false, vec![Argument::new("a1".into(), false)]);
-    factbase.facts.add(f1);
-    factbase.facts.add(Function::new(t1));
-    factbase.inferences.add(f2);
-    factbase.actions.add(f3);
-}
-
-struct Argument {
+pub struct Argument {
     name: Symbol,
     is_literal: bool,
 }
 impl Argument {
-    fn new(name:Symbol, is_literal: bool) -> Argument {
+    pub(crate) fn new(name:Symbol, is_literal: bool) -> Argument {
         Self { name, is_literal}
     }
 }
@@ -40,13 +21,13 @@ impl fmt::Display for Argument {
         write!(f, "{}", self.name)
     }
 }
-struct Term {
+pub struct Term {
     name: Symbol,
     is_negation: bool,
     arguments: Vec<Argument>,
 }
 impl Term {
-    fn new(name: Symbol, is_negation: bool, arguments: Vec<Argument>) -> Term {
+    pub(crate) fn new(name: Symbol, is_negation: bool, arguments: Vec<Argument>) -> Term {
         Self { name, is_negation, arguments }
     }
 }
@@ -66,50 +47,56 @@ impl fmt::Display for Term {
     }
 }
 
-struct Condition {
+pub struct Condition {
     term: Term,
     is_negation: bool,
     from_arg_map: Vec<u8>,
     to_arg_map: Vec<u8>,
     marge_map: Vec<u8>
 }
-// impl Condition {
-//     fn is_negation(&self) -> bool{
-//         self.is_negation
-//     }
-// }
-struct Assertion {
+impl Condition {
+    pub(crate) fn new(term: Term) -> Condition {
+        Self {term, is_negation: false, from_arg_map: vec![], to_arg_map: vec![], marge_map: vec![] }
+    }
+}
+pub struct Assertion {
     term: Term,
     is_negation: bool,
     to_arg_map: Vec<u8>
 }
-struct Function {
+impl Assertion {
+    pub(crate) fn new(term: Term) -> Assertion {
+        Self { term, is_negation: false, to_arg_map: vec![] }
+    }
+}
+
+pub struct Function {
     term: Term,
-    conditions: Vec<Condition>,
-    assertions: Vec<Assertion>
+    pub(crate) conditions: Vec<Condition>,
+    pub(crate) assertions: Vec<Assertion>
 }
 impl Function {
-    fn new(term:Term) -> Function {
+    pub(crate) fn new(term:Term) -> Function {
         Self {term, conditions: vec![], assertions: vec![] }
     }
-    // fn is_fact(&self) -> bool {
-    //     self.conditions.len() == 0
-    // }
-    // fn is_inference(&self) -> bool {
-    //     self.conditions.len() > 0
-    // }
-    // fn is_multi_inference(&self) -> bool {
-    //     self.conditions.len() > 1
-    // }
-    // fn is_action(&self) -> bool {
-    //     self.assertions.len() != 0
-    // }
+    pub fn is_fact(&self) -> bool {
+        self.conditions.len() == 0
+    }
+    pub fn is_inference(&self) -> bool {
+        self.conditions.len() > 0
+    }
+    pub fn is_multi_inference(&self) -> bool {
+        self.conditions.len() > 1
+    }
+    pub fn is_action(&self) -> bool {
+        self.assertions.len() != 0
+    }
 }
 impl fmt::Display for Function {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.term).unwrap();
         if self.conditions.len() > 0 {
-            write!(f, ":").unwrap();
+            write!(f, ": ").unwrap();
             for c in self.conditions.iter().take(1) {
                 write!(f, "{}", c.term).unwrap();
             }
@@ -118,7 +105,7 @@ impl fmt::Display for Function {
             }
         }
         if self.assertions.len() > 0 {
-            write!(f, "/n    > ").unwrap();
+            write!(f, "\n    > ").unwrap();
             for a in self.assertions.iter().take(1) {
                 write!(f, "{}", a.term).unwrap();
             }
@@ -129,14 +116,15 @@ impl fmt::Display for Function {
         write!(f, "")
     }
 }
-struct FunctionList {
+pub struct FunctionList {
     list: Vec<Function>
 }
 impl FunctionList {
-    fn new() -> FunctionList { Self { list: vec![] } }
-    fn add(&mut self, function: Function) {
+    pub(crate) fn new() -> FunctionList { Self { list: vec![] } }
+    pub(crate) fn add(&mut self, function: Function) {
         self.list.push(function);
     }
+    pub(crate) fn clear(&mut self) {self.list.clear()}
 }
 impl fmt::Display for FunctionList {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -148,13 +136,18 @@ impl fmt::Display for FunctionList {
 }
 
 pub struct FactBase {
-    facts: FunctionList,
-    inferences: FunctionList,
-    actions: FunctionList
+    pub(crate) facts: FunctionList,
+    pub(crate) inferences: FunctionList,
+    pub(crate) actions: FunctionList
 }
 impl FactBase {
     pub(crate) fn new() -> FactBase {
         Self { facts:FunctionList::new(), inferences:FunctionList::new(), actions:FunctionList::new() }
+    }
+    pub(crate) fn clear(&mut self) {
+        self.facts.clear();
+        self.inferences.clear();
+        self.actions.clear();
     }
 }
 impl fmt::Display for FactBase {
