@@ -1,0 +1,19 @@
+person(emei)
+person(roberto)
+person(zoey)
+person(steven)
+being(a): person(a)
+not_being(a): !person(a)
+young(zoey)
+young(steven)
+youth(a): person(a), young(a)
+old(a): !young(a), person(a)
+sick(a): person(a), sick(a)
+healthy(a): person(a), !sick(a)
+
+arm(free)
+keyat(key1, b1)
+heroat(b1)
+pickup(room, key): heroat(room), keyat(key, room), arm(free), !messy(room), !messy(room) > !keyat(key, room), !arm(free), holding(key)
+
+

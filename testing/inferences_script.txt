@@ -1,0 +1,137 @@
+# Tests to exercise the inference engine. Last udated for v1.0, March 2023
+# requires factbase file: testing/inferences_fact_base.txt
+
+l testing/inferences_fact_base.txt
+s
+# --- single incorrect literal ---
+?youngest(=eee)
+y (False, [])
+# --- single correct literal ---
+?youngest(=zoey)
+y (True, [[12]])
+# --- double correct literal ---
+?mother(=emei, =steven)
+y (True, [[ValPair(name=7, value=7), ValPair(name=16, value=16)]])
+# facts, not facts
+?student(=emei)
+y (True, [[ValPair(name=7, value=7)]])
+?student(x)
+y (True, [[ValPair(name=42, value=7)], [ValPair(name=42, value=12)], [ValPair(name=42, value=15)]])
+
+# --- double incorrect literal ---
+?mother(=emei, =ddd)
+y (False, [])
+?mother(=nnn, =steven)
+y (False, [])
+
+# --- single with variable ---
+?youngest(x)
+y (True, [[ValPair(name=42, value=12)], [ValPair(name=42, value=13)]])
+
+# --- double with variables ---
+?mother(=emei, x)
+y (True, [[ValPair(name=7, value=7), ValPair(name=42, value=16)], [ValPair(name=7, value=7), ValPair(name=42, value=12)]])
+?mother(x, =nina)
+y (True, [[ValPair(name=42, value=17), ValPair(name=13, value=13)]])
+?mother(=emei, =zoey)
+y (True, [[ValPair(name=7, value=7), ValPair(name=12, value=12)]])
+?mother(x, y)
+y (True, [[ValPair(name=42, value=1), ValPair(name=45, value=2)], [ValPair(name=42, value=1), ValPair(name=45, value=3)], [ValPair(name=42, value=4), ValPair(name=45, value=5)], [ValPair(name=42, value=4), ValPair(name=45, value=6)], [ValPair(name=42, value=4), ValPair(name=45, value=7)], [ValPair(name=42, value=8), ValPair(name=45, value=9)], [ValPair(name=42, value=8), ValPair(name=45, value=10)], [ValPair(name=42, value=7), ValPair(name=45, value=16)], [ValPair(name=42, value=7), ValPair(name=45, value=12)], [ValPair(name=42, value=17), ValPair(name=45, value=13)], [ValPair(name=42, value=17), ValPair(name=45, value=18)], [ValPair(name=42, value=17), ValPair(name=45, value=19)]])
+
+
+# --- single condition, single argument
+?youth(=nina)
+y (True, [[ValPair(name='=nina', value='nina')]])
+?youth(x)
+y (True, [[ValPair(name='x', value='zoey')], [ValPair(name='x', value='nina')]])
+?youth(=x)
+y (False, [])
+?student(x)
+y (True, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='robbie')]])
+
+# --- two independent conditions
+?young_student(=zoey, =zoey)
+y (True, [[ValPair(name='=zoey', value='zoey'), ValPair(name='=zoey', value='zoey')]])
+?young_student(=zoey, =robbie)
+y (True, [[ValPair(name='=zoey', value='zoey'), ValPair(name='=robbie', value='robbie')]])
+?young_student(=zoey, x)
+y (True, [[ValPair(name='=zoey', value='zoey'), ValPair(name='x', value='emei')], [ValPair(name='=zoey', value='zoey'), ValPair(name='x', value='zoey')], [ValPair(name='=zoey', value='zoey'), ValPair(name='x', value='robbie')]])
+?young_student(x, =emei)
+y (True, [[ValPair(name='x', value='zoey'), ValPair(name='=emei', value='emei')], [ValPair(name='x', value='nina'), ValPair(name='=emei', value='emei')]])
+?young_student(x, y)
+y (True, [[ValPair(name='x', value='zoey'), ValPair(name='y', value='emei')], [ValPair(name='x', value='nina'), ValPair(name='y', value='emei')], [ValPair(name='x', value='zoey'), ValPair(name='y', value='zoey')], [ValPair(name='x', value='nina'), ValPair(name='y', value='zoey')], [ValPair(name='x', value='zoey'), ValPair(name='y', value='robbie')], [ValPair(name='x', value='nina'), ValPair(name='y', value='robbie')]])
+
+# --- two dependent conditions ---
+?young_student(=zoey)
+y (True, [[ValPair(name='=zoey', value='zoey')]])
+?young_student(=emei)
+y (False, [])
+?young_student(x)
+y (True, [[ValPair(name='x', value='zoey')]])
+
+# --- two argument condition into a single argument term ---
+?mother(=emei)
+y (True, [[ValPair(name='=emei', value='emei')]])
+?mother(x)
+y (True, [[ValPair(name='x', value='wendy')], [ValPair(name='x', value='judith')], [ValPair(name='x', value='fania')], [ValPair(name='x', value='emei')], [ValPair(name='x', value='alice')]])
+
+# --- inverting relationship ---
+?child(=steven,=emei)
+y (True, [[ValPair(name='=steven', value='steven'), ValPair(name='=emei', value='emei')]])
+?child(x, =wendy)
+y (True, [[ValPair(name='x', value='chris'), ValPair(name='=wendy', value='wendy')], [ValPair(name='x', value='rachel'), ValPair(name='=wendy', value='wendy')]])
+?child(=peter, x)
+y (True, [[ValPair(name='=peter', value='peter'), ValPair(name='x', value='simon')], [ValPair(name='=peter', value='peter'), ValPair(name='x', value='alice')]])
+?child(=steven,y)
+y (True, [[ValPair(name='=steven', value='steven'), ValPair(name='y', value='roberto')], [ValPair(name='=steven', value='steven'), ValPair(name='y', value='emei')]])
+?child(x,y)
+y (True, [[ValPair(name='x', value='chris'), ValPair(name='y', value='andrew')], [ValPair(name='x', value='rachel'), ValPair(name='y', value='andrew')], [ValPair(name='x', value='simon'), ValPair(name='y', value='ruyong')], [ValPair(name='x', value='andrew'), ValPair(name='y', value='ruyong')], [ValPair(name='x', value='emei'), ValPair(name='y', value='ruyong')], [ValPair(name='x', value='steven'), ValPair(name='y', value='roberto')], [ValPair(name='x', value='zoey'), ValPair(name='y', value='roberto')], [ValPair(name='x', value='nina'), ValPair(name='y', value='simon')], [ValPair(name='x', value='peter'), ValPair(name='y', value='simon')], [ValPair(name='x', value='dana'), ValPair(name='y', value='simon')], [ValPair(name='x', value='chris'), ValPair(name='y', value='wendy')], [ValPair(name='x', value='rachel'), ValPair(name='y', value='wendy')], [ValPair(name='x', value='simon'), ValPair(name='y', value='judith')], [ValPair(name='x', value='andrew'), ValPair(name='y', value='judith')], [ValPair(name='x', value='emei'), ValPair(name='y', value='judith')], [ValPair(name='x', value='roberto'), ValPair(name='y', value='fania')], [ValPair(name='x', value='abraham'), ValPair(name='y', value='fania')], [ValPair(name='x', value='steven'), ValPair(name='y', value='emei')], [ValPair(name='x', value='zoey'), ValPair(name='y', value='emei')], [ValPair(name='x', value='nina'), ValPair(name='y', value='alice')], [ValPair(name='x', value='peter'), ValPair(name='y', value='alice')], [ValPair(name='x', value='dana'), ValPair(name='y', value='alice')]])
+
+# --- restricting condition ---
+?mother_of_young(x)
+y (True, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='alice')]])
+?mother_of_young(=alice)
+y (True, [[ValPair(name='=alice', value='alice')]])
+?mother_of_young(=wendy)
+y mother_of_young(=wendy) = False
+
+# --- triple correlating condition
+?student_mother(x, y)
+y (True, [[ValPair(name='x', value='emei'), ValPair(name='y', value='zoey')]])
+?parent(x, y)
+y (True, [[ValPair(name='x', value='andrew'), ValPair(name='y', value='chris')], [ValPair(name='x', value='andrew'), ValPair(name='y', value='rachel')], [ValPair(name='x', value='ruyong'), ValPair(name='y', value='simon')], [ValPair(name='x', value='ruyong'), ValPair(name='y', value='andrew')], [ValPair(name='x', value='ruyong'), ValPair(name='y', value='emei')], [ValPair(name='x', value='roberto'), ValPair(name='y', value='steven')], [ValPair(name='x', value='roberto'), ValPair(name='y', value='zoey')], [ValPair(name='x', value='simon'), ValPair(name='y', value='nina')], [ValPair(name='x', value='simon'), ValPair(name='y', value='peter')], [ValPair(name='x', value='simon'), ValPair(name='y', value='dana')], [ValPair(name='x', value='wendy'), ValPair(name='y', value='chris')], [ValPair(name='x', value='wendy'), ValPair(name='y', value='rachel')], [ValPair(name='x', value='judith'), ValPair(name='y', value='simon')], [ValPair(name='x', value='judith'), ValPair(name='y', value='andrew')], [ValPair(name='x', value='judith'), ValPair(name='y', value='emei')], [ValPair(name='x', value='fania'), ValPair(name='y', value='roberto')], [ValPair(name='x', value='fania'), ValPair(name='y', value='abraham')], [ValPair(name='x', value='emei'), ValPair(name='y', value='steven')], [ValPair(name='x', value='emei'), ValPair(name='y', value='zoey')], [ValPair(name='x', value='alice'), ValPair(name='y', value='nina')], [ValPair(name='x', value='alice'), ValPair(name='y', value='peter')], [ValPair(name='x', value='alice'), ValPair(name='y', value='dana')]])
+
+# --- dual connecting conditions ---
+?parent(=roberto, x)
+y (True, [[ValPair(name='=roberto', value='roberto'), ValPair(name='x', value='steven')], [ValPair(name='=roberto', value='roberto'), ValPair(name='x', value='zoey')]])
+?parent(x, =dana)
+y (True, [[ValPair(name='x', value='simon'), ValPair(name='=dana', value='dana')], [ValPair(name='x', value='alice'), ValPair(name='=dana', value='dana')]])
+?parent(x,y)
+y (True, [[ValPair(name='x', value='andrew'), ValPair(name='y', value='chris')], [ValPair(name='x', value='andrew'), ValPair(name='y', value='rachel')], [ValPair(name='x', value='ruyong'), ValPair(name='y', value='simon')], [ValPair(name='x', value='ruyong'), ValPair(name='y', value='andrew')], [ValPair(name='x', value='ruyong'), ValPair(name='y', value='emei')], [ValPair(name='x', value='roberto'), ValPair(name='y', value='steven')], [ValPair(name='x', value='roberto'), ValPair(name='y', value='zoey')], [ValPair(name='x', value='simon'), ValPair(name='y', value='nina')], [ValPair(name='x', value='simon'), ValPair(name='y', value='peter')], [ValPair(name='x', value='simon'), ValPair(name='y', value='dana')], [ValPair(name='x', value='wendy'), ValPair(name='y', value='chris')], [ValPair(name='x', value='wendy'), ValPair(name='y', value='rachel')], [ValPair(name='x', value='judith'), ValPair(name='y', value='simon')], [ValPair(name='x', value='judith'), ValPair(name='y', value='andrew')], [ValPair(name='x', value='judith'), ValPair(name='y', value='emei')], [ValPair(name='x', value='fania'), ValPair(name='y', value='roberto')], [ValPair(name='x', value='fania'), ValPair(name='y', value='abraham')], [ValPair(name='x', value='emei'), ValPair(name='y', value='steven')], [ValPair(name='x', value='emei'), ValPair(name='y', value='zoey')], [ValPair(name='x', value='alice'), ValPair(name='y', value='nina')], [ValPair(name='x', value='alice'), ValPair(name='y', value='peter')], [ValPair(name='x', value='alice'), ValPair(name='y', value='dana')]])
+
+# --- self-referencing condition ---
+?married(=emei, x)
+y (True, [[ValPair(name='=emei', value='emei'), ValPair(name='x', value='roberto')]])
+?married(x, =roberto)
+y (True, [[ValPair(name='x', value='emei'), ValPair(name='=roberto', value='roberto')]])
+?married(=roberto, x)
+y (True, [[ValPair(name='=roberto', value='roberto'), ValPair(name='x', value='emei')]])
+?grandmother(=judith, x)
+y (True, [[ValPair(name='=judith', value='judith'), ValPair(name='x', value='chris')], [ValPair(name='=judith', value='judith'), ValPair(name='x', value='rachel')], [ValPair(name='=judith', value='judith'), ValPair(name='x', value='nina')], [ValPair(name='=judith', value='judith'), ValPair(name='x', value='peter')], [ValPair(name='=judith', value='judith'), ValPair(name='x', value='dana')], [ValPair(name='=judith', value='judith'), ValPair(name='x', value='steven')], [ValPair(name='=judith', value='judith'), ValPair(name='x', value='zoey')]])
+?grandmother(x, =steven)
+y (True, [[ValPair(name='x', value='fania'), ValPair(name='=steven', value='steven')], [ValPair(name='x', value='judith'), ValPair(name='=steven', value='steven')]])
+?grandmother(=ruyong, x)
+y (False, [])
+?grandparent(=ruyong, x)
+y (True, [[ValPair(name='=ruyong', value='ruyong'), ValPair(name='x', value='chris')], [ValPair(name='=ruyong', value='ruyong'), ValPair(name='x', value='rachel')], [ValPair(name='=ruyong', value='ruyong'), ValPair(name='x', value='nina')], [ValPair(name='=ruyong', value='ruyong'), ValPair(name='x', value='peter')], [ValPair(name='=ruyong', value='ruyong'), ValPair(name='x', value='dana')], [ValPair(name='=ruyong', value='ruyong'), ValPair(name='x', value='steven')], [ValPair(name='=ruyong', value='ruyong'), ValPair(name='x', value='zoey')]])
+?sibling(=peter, x)
+y (True, [[ValPair(name='=peter', value='peter'), ValPair(name='x', value='nina')], [ValPair(name='=peter', value='peter'), ValPair(name='x', value='peter')], [ValPair(name='=peter', value='peter'), ValPair(name='x', value='dana')]])
+?sibling(x, =emei)
+y (True, [[ValPair(name='x', value='simon'), ValPair(name='=emei', value='emei')], [ValPair(name='x', value='andrew'), ValPair(name='=emei', value='emei')], [ValPair(name='x', value='emei'), ValPair(name='=emei', value='emei')]])
+?inlaw(=roberto, x)
+y (True, [[ValPair(name='=roberto', value='roberto'), ValPair(name='x', value='ruyong')], [ValPair(name='=roberto', value='roberto'), ValPair(name='x', value='judith')]])
+?inlaw(x,y)
+y (True, [[ValPair(name='x', value='alice'), ValPair(name='y', value='ruyong')], [ValPair(name='x', value='wendy'), ValPair(name='y', value='ruyong')], [ValPair(name='x', value='roberto'), ValPair(name='y', value='ruyong')], [ValPair(name='x', value='alice'), ValPair(name='y', value='judith')], [ValPair(name='x', value='wendy'), ValPair(name='y', value='judith')], [ValPair(name='x', value='roberto'), ValPair(name='y', value='judith')], [ValPair(name='x', value='emei'), ValPair(name='y', value='fania')], [ValPair(name='x', value='catherine'), ValPair(name='y', value='fania')]])
+?cousin(=rachel, x)
+y (True, [[ValPair(name='=rachel', value='rachel'), ValPair(name='x', value='chris')], [ValPair(name='=rachel', value='rachel'), ValPair(name='x', value='rachel')], [ValPair(name='=rachel', value='rachel'), ValPair(name='x', value='nina')], [ValPair(name='=rachel', value='rachel'), ValPair(name='x', value='peter')], [ValPair(name='=rachel', value='rachel'), ValPair(name='x', value='dana')], [ValPair(name='=rachel', value='rachel'), ValPair(name='x', value='steven')], [ValPair(name='=rachel', value='rachel'), ValPair(name='x', value='zoey')]])
+

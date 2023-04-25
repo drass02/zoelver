@@ -1,9 +1,11 @@
-// FactBase Definitions
+/// factbase.rs: factbase struct definitions.
 
 use std::fmt;
-use std::fmt::Formatter;
+use std::fmt::{Formatter};
 use symbol::Symbol;
 
+/// Argument
+#[derive(PartialEq, Eq, Debug, Clone)]
 pub struct Argument {
     name: Symbol,
     is_literal: bool,
@@ -12,6 +14,7 @@ impl Argument {
     pub(crate) fn new(name:Symbol, is_literal: bool) -> Argument {
         Self { name, is_literal}
     }
+    pub(crate) fn is_literal(&self) -> bool {self.is_literal}
 }
 impl fmt::Display for Argument {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -21,15 +24,19 @@ impl fmt::Display for Argument {
         write!(f, "{}", self.name)
     }
 }
+
+/// Term
+#[derive(Debug)]
 pub struct Term {
     name: Symbol,
     is_negation: bool,
-    arguments: Vec<Argument>,
+    pub(crate) arguments: Vec<Argument>,
 }
 impl Term {
     pub(crate) fn new(name: Symbol, is_negation: bool, arguments: Vec<Argument>) -> Term {
         Self { name, is_negation, arguments }
     }
+    pub(crate) fn is_negation(&self) -> bool {self.is_negation}
 }
 impl fmt::Display for Term {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -47,31 +54,38 @@ impl fmt::Display for Term {
     }
 }
 
+/// Condition
+#[derive(Debug)]
 pub struct Condition {
-    term: Term,
-    is_negation: bool,
-    from_arg_map: Vec<u8>,
-    to_arg_map: Vec<u8>,
-    marge_map: Vec<u8>
+    pub(crate) term: Term,
+    pub(crate) from_arg_map: Vec<Option<usize>>,
+    pub(crate) to_arg_map: Vec<Option<usize>>,
+    pub(crate) merge_map: Vec<Option<usize>>
 }
 impl Condition {
     pub(crate) fn new(term: Term) -> Condition {
-        Self {term, is_negation: false, from_arg_map: vec![], to_arg_map: vec![], marge_map: vec![] }
+        Self {term, from_arg_map: vec![], to_arg_map: vec![], merge_map: vec![] }
     }
-}
-pub struct Assertion {
-    term: Term,
-    is_negation: bool,
-    to_arg_map: Vec<u8>
-}
-impl Assertion {
-    pub(crate) fn new(term: Term) -> Assertion {
-        Self { term, is_negation: false, to_arg_map: vec![] }
+    pub(crate) fn is_negation(&self) -> bool {
+        self.term.is_negation
     }
 }
 
+/// Assertion
+#[derive(Debug)]
+pub struct Assertion {
+    pub(crate) term: Term,
+    pub(crate) to_arg_map: Vec<Option<usize>>
+}
+impl Assertion {
+    pub(crate) fn new(term: Term) -> Assertion {
+        Self { term, to_arg_map: vec![] }
+    }
+}
+
+/// Function
 pub struct Function {
-    term: Term,
+    pub(crate) term: Term,
     pub(crate) conditions: Vec<Condition>,
     pub(crate) assertions: Vec<Assertion>
 }
@@ -91,6 +105,108 @@ impl Function {
     pub fn is_action(&self) -> bool {
         self.assertions.len() != 0
     }
+
+
+    /// normalize: pre-processing on the function to improve query performance.
+    pub fn normalize(&mut self) -> Result<(), String> {
+
+        // for inferences with multiple conditions:
+        //   (1) sort inference conditions so all negations are first, and
+        //   (2) generate 'merge arguments' maps.
+        if self.is_multi_inference() {
+            self.conditions.sort_by_key(|k| k.is_negation());
+            self.conditions.reverse();
+            self.make_merge_map()?;
+        }
+
+        // for all inferences, build 'from arguments' and 'to arguments' maps for all conditions
+        if self.is_inference() {
+            for ix in 0..self.conditions.len() {
+                self.conditions[ix].from_arg_map = self.make_from_map(&self.conditions[ix].term.arguments);
+                self.conditions[ix].to_arg_map   = self.make_to_map(&self.conditions[ix].term.arguments);
+            }
+        }
+        // for actions, generate 'to argument' maps for each assertion
+        if self.is_action() {
+            for ix in 0..self.assertions.len() {
+                self.assertions[ix].to_arg_map   = self.make_to_map(&self.assertions[ix].term.arguments);
+            }
+        }
+        Ok(())
+    }
+
+
+    /// make_to_map: map function arguments to condition arguments and assertion arguments.
+    fn make_to_map(&self, to_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
+        let mut arg_map: Vec<Option<usize>> = vec![];
+        for arg in to_arguments {
+            arg_map.push(self.term.arguments.iter().position(|a| a == arg));
+        }
+        arg_map
+    }
+
+
+    /// make_from_map: map condition argument values back to function arguments.
+    fn make_from_map(&self, from_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
+        let mut arg_map: Vec<Option<usize>> = vec![];
+        for term_arg in &self.term.arguments {
+            arg_map.push(from_arguments.iter().position(|a| a == term_arg));
+        }
+        arg_map
+    }
+
+
+    /// make_marge_map: map of common arguments between conditions.
+    // For use during evaluation. Condition arguments are merged from right to left. The results are
+    // cumulative, and each reflects the merging of results of evaluation of all conditions to the
+    // right. Therefore merge_map[x] in a condition holds the position of the corresponding argument
+    // in the condition to its left, or None if not present.
+    fn make_merge_map(&mut self) -> Result<(), String> {
+
+        // Ensure that we are dealing with a multi_inference.
+        if !self.is_multi_inference() {
+            return Err(format!("Merge map requested for single condition inference {}. Invalid.", self.term));
+        }
+
+        // work from right to left, processing the current arguments
+        let mut current_arguments = self.conditions[self.conditions.len()-1].term.arguments.clone();
+        let mut next_args: Vec<Argument>;
+
+        for cx in (1..self.conditions.len()).rev() {
+
+            // merge_map considers the right most condition and the one to its left
+            let left_condition = &self.conditions[cx-1];
+
+            // as we go, we accumulate arguments for the next iteration so they reflect joins, as follows:
+            // if left_condition is not a negation: keep all arguments from it, and add only arguments
+            // from current condition that are not shared.
+
+            if !self.conditions[cx-1].is_negation() {
+                next_args = self.conditions[cx-1].term.arguments.clone();
+
+            // otherwise if left_condition is a negation: don't include any arguments from it, and add
+            // all arguments from the current condition.
+            } else {
+                next_args = self.conditions[cx].term.arguments.clone();
+            }
+
+            // record the position that each argument in the right condition holds in the left condition
+            // for non-negations, add argument to next_args if none is found and
+            let mut merge_map: Vec<Option<usize>> = vec![];
+            for arg in current_arguments {
+                merge_map.push(left_condition.term.arguments.iter().position(|a| a == &arg));
+                if !self.conditions[cx - 1].is_negation() {
+                    if let Some(None) = merge_map.last() {
+                        next_args.push(arg.clone());
+                    }
+                }
+            }
+            current_arguments = next_args.clone();
+            self.conditions[cx].merge_map = merge_map;
+        }
+        Ok(())
+    }
+
 }
 impl fmt::Display for Function {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -116,15 +232,17 @@ impl fmt::Display for Function {
         write!(f, "")
     }
 }
+
+/// FunctionList
 pub struct FunctionList {
-    list: Vec<Function>
+    pub(crate) list: Vec<Function>
 }
 impl FunctionList {
     pub(crate) fn new() -> FunctionList { Self { list: vec![] } }
     pub(crate) fn add(&mut self, function: Function) {
         self.list.push(function);
     }
-    pub(crate) fn clear(&mut self) {self.list.clear()}
+    // pub(crate) fn clear(&mut self) {self.list.clear() }
 }
 impl fmt::Display for FunctionList {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -135,6 +253,7 @@ impl fmt::Display for FunctionList {
     }
 }
 
+/// FactBase
 pub struct FactBase {
     pub(crate) facts: FunctionList,
     pub(crate) inferences: FunctionList,
@@ -144,11 +263,11 @@ impl FactBase {
     pub(crate) fn new() -> FactBase {
         Self { facts:FunctionList::new(), inferences:FunctionList::new(), actions:FunctionList::new() }
     }
-    pub(crate) fn clear(&mut self) {
-        self.facts.clear();
-        self.inferences.clear();
-        self.actions.clear();
-    }
+    // pub(crate) fn clear(&mut self) {
+    //     self.facts.clear();
+    //     self.inferences.clear();
+    //     self.actions.clear();
+    // }
 }
 impl fmt::Display for FactBase {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -157,28 +276,5 @@ impl fmt::Display for FactBase {
         write!(f, "{}", self.actions)
     }
 }
-
-
-// // Fact definition
-// struct Fact<'a> {
-//     term: &'a Term,
-//     values: Vec<Symbol>,
-//     valid: u8
-// }
-// impl<'a> Fact<'a> {
-//     fn new(term: &'a Term) -> Fact { Self {term, values: vec![], valid: 0 } }
-//     fn add_values(&mut self, mut value_tuple: Vec<Symbol>) {
-//         if self.term.arguments.len() != value_tuple.len() {
-//             !panic!("Argument number mismatch.");
-//         } else {
-//             self.values.append(&mut value_tuple);
-//         }
-//     }
-// }
-// impl fmt::Display for Fact {
-//     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-//         write!(f, "{}(", self.term)
-//     }
-// }
 
 

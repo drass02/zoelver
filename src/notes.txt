@@ -1,13 +1,3 @@
-todo load command
-todo syntax command
-
-
-todo decorator tag to replace inference with facts at load time. --> @ in the inference name
-todo option keyword to expand all false facts at load time. --> @world <open> / <closed>
-
-
-
-
 Adding terms
 Every term recorded in the fact-base as a function with a unique number.
 Every occurrence of the term in the fact base then uses that number. There is no searching at all.

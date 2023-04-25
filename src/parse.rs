@@ -1,16 +1,11 @@
 // parse module
 
-// todo perform semantic checks in normalize routine:
-// todo negations not allowed on inference or action names
-// todo literals not allowed on assertions or facts.
-// todo number of arguments need to match for all functions with the same name
-// todo expand invariant inferences
-
 use crate::factbase::{Argument, Assertion, Condition, FactBase, Function, Term};
 use crate::Mode;
 
-pub fn parse_factbase(contents: String, factbase: &mut FactBase, mode: &Mode, ) -> Result<(), String> {
-    factbase.clear();
+/// parse_string_to_factbase: returns FactBase
+pub fn parse_string_to_factbase(contents: String, mode: &Mode) -> Result<FactBase, String> {
+    let mut factbase = FactBase::new();
     for (n, l) in contents.lines().enumerate() {
         if mode.verbose {
             println!("{}: {}", n, l);
@@ -22,7 +17,6 @@ pub fn parse_factbase(contents: String, factbase: &mut FactBase, mode: &Mode, ) 
         let function = match parse_function(line) {
             Ok(f) => f,
             Err(e) => {
-                factbase.clear();
                 return Err(format!("{} on line #{}: \"{}\"", e, n + 1, l));
             }
         };
@@ -34,9 +28,11 @@ pub fn parse_factbase(contents: String, factbase: &mut FactBase, mode: &Mode, ) 
             factbase.inferences.add(function)
         }
     }
-    Ok(())
+    Ok(factbase)
 }
 
+
+/// parse_function: returns Function
 fn parse_function(line: String) -> Result<Function, String> {
     let sec1: Vec<&str> = line.split(':').collect();
     let term = parse_term(sec1[0])?;
@@ -52,9 +48,40 @@ fn parse_function(line: String) -> Result<Function, String> {
     let mut function = Function::new(term);
     function.conditions = conditions;
     function.assertions = assertions;
-    Ok(function)
+
+    // Check: negations not allowed on inferences (or actions)
+    if function.is_inference() && function.term.is_negation() {
+        return Err(format!("Negated function \"{}\"is invalid", function.term));
+    }
+
+    // literals not allowed in facts.
+    if function.is_fact() {
+        for arg in &function.term.arguments {
+            if arg.is_literal() {
+                return Err(format!("Literal argument is invalid in fact \"{}\" ", function.term));
+            }
+        }
+    }
+
+    // literals not allowed in assertions
+    if function.is_action() {
+        for assert in &function.assertions {
+            for arg in &assert.term.arguments {
+                if arg.is_literal() {
+                    return Err(format!("Literal argument \"{}\" invalid in assert", arg));
+                }
+            }
+        }
+    }
+
+    match function.normalize() {
+        Ok(_) => {Ok(function)}
+        Err(e) => {Err(e)}
+    }
 }
 
+
+/// parse_condition_list: comma delimited list of terms, returns Vec<Condition>
 fn parse_condition_list(list_string: &str) -> Result<Vec<Condition>, String> {
     let mut clist: Vec<Condition> = vec![];
     for t in list_string.split("),") {
@@ -63,6 +90,8 @@ fn parse_condition_list(list_string: &str) -> Result<Vec<Condition>, String> {
     Ok(clist)
 }
 
+
+/// parse_assertion_list: comma delimited list of terms, returns Vec<Assertion>
 fn parse_assertion_list(list_string: &str) -> Result<Vec<Assertion>, String> {
     let mut alist: Vec<Assertion> = vec![];
     for t in list_string.split("),") {
@@ -71,6 +100,8 @@ fn parse_assertion_list(list_string: &str) -> Result<Vec<Assertion>, String> {
     Ok(alist)
 }
 
+
+/// parse_term: name(arg, arg, arg ...), returns Term
 fn parse_term(term_string: &str) -> Result<Term, String> {
     // Get the name
     let items: Vec<&str> = term_string.split('(').collect();
@@ -90,10 +121,7 @@ fn parse_term(term_string: &str) -> Result<Term, String> {
     }
     for c in name.chars() {
         if !c.is_alphanumeric() && c != '_' {
-            return Err(format!(
-                "Term name must be alphanumeric or \'_\' in \"{}\"",
-                term_string
-            ));
+            return Err(format!("Term name must be alphanumeric or \'_\' in \"{}\"", term_string));
         }
     }
 
@@ -110,6 +138,8 @@ fn parse_term(term_string: &str) -> Result<Term, String> {
     Ok(t)
 }
 
+
+/// parse_arguments: [=]arg, [=]arg, [=]arg ... returns Vec<Argument>
 fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
     // Arguments separated by commas ...
     let items: Vec<&str> = arg_string.split(',').collect();
@@ -119,8 +149,9 @@ fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
 
     // check if argument is_literal and create Argument accordingly ...
     let mut arg_list: Vec<Argument> = vec![];
+    let mut a: &str;
     for i in items {
-        let mut a = i;
+        a = i;
         let mut chars = i.chars();
         let is_literal = chars.next().unwrap() == '=';
         if is_literal {
@@ -128,14 +159,11 @@ fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
         }
         for c in a.chars() {
             if !c.is_alphanumeric() && c != '_' {
-                return Err(format!(
-                    "Argument name must be alphanumeric or \'_\' in \"{}\"",
-                    arg_string
-                ));
+                return Err(format!("Argument name must be alphanumeric or \'_\' in \"{}\"", arg_string));
             }
         }
-        let a = a.into();
-        arg_list.push(Argument::new(a, is_literal))
+        let arg = a.into();
+        arg_list.push(Argument::new(arg, is_literal))
     }
     Ok(arg_list)
 }
