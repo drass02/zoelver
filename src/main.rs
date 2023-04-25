@@ -2,6 +2,7 @@
 
 // todo query command
 // todo write some kind of test harness for query
+// todo write command line interface
 // todo expand invariant inferences
 // todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
 // todo write solve ... think about how solve strategies can be selected on the fly, maybe try on e after another.
@@ -20,7 +21,7 @@
 //    -- decorator tag to replace inference with facts at load time. --> @ in the inference name
 
 
-use std::fs;
+use std::{env, fs};
 use std::io;
 use std::io::Write;
 use std::fmt::Write as FmtWrite;
@@ -217,7 +218,7 @@ fn main() {
 
     println!("{} {} - {}", NAME, VERSION, GREETING);
 
-    // initalize static values
+    // initialize static values
     let mut factbase = FactBase::new();
     let mut mode = Mode::new();
 
