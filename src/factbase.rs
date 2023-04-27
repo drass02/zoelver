@@ -3,17 +3,20 @@
 use std::fmt;
 use std::fmt::{Formatter};
 use symbol::Symbol;
+use crate::Mode;
 
 /// Argument
 #[derive(PartialEq, Eq, Debug, Clone)]
 pub struct Argument {
-    name: Symbol,
+    pub(crate) name: Symbol,
     is_literal: bool,
 }
 impl Argument {
+    #[inline]
     pub(crate) fn new(name:Symbol, is_literal: bool) -> Argument {
         Self { name, is_literal}
     }
+    #[inline]
     pub(crate) fn is_literal(&self) -> bool {self.is_literal}
 }
 impl fmt::Display for Argument {
@@ -28,14 +31,16 @@ impl fmt::Display for Argument {
 /// Term
 #[derive(Debug)]
 pub struct Term {
-    name: Symbol,
+    pub(crate) name: Symbol,
     is_negation: bool,
     pub(crate) arguments: Vec<Argument>,
 }
 impl Term {
+    #[inline]
     pub(crate) fn new(name: Symbol, is_negation: bool, arguments: Vec<Argument>) -> Term {
         Self { name, is_negation, arguments }
     }
+    #[inline]
     pub(crate) fn is_negation(&self) -> bool {self.is_negation}
 }
 impl fmt::Display for Term {
@@ -63,9 +68,11 @@ pub struct Condition {
     pub(crate) merge_map: Vec<Option<usize>>
 }
 impl Condition {
+    #[inline]
     pub(crate) fn new(term: Term) -> Condition {
         Self {term, from_arg_map: vec![], to_arg_map: vec![], merge_map: vec![] }
     }
+    #[inline]
     pub(crate) fn is_negation(&self) -> bool {
         self.term.is_negation
     }
@@ -78,6 +85,7 @@ pub struct Assertion {
     pub(crate) to_arg_map: Vec<Option<usize>>
 }
 impl Assertion {
+    #[inline]
     pub(crate) fn new(term: Term) -> Assertion {
         Self { term, to_arg_map: vec![] }
     }
@@ -90,18 +98,23 @@ pub struct Function {
     pub(crate) assertions: Vec<Assertion>
 }
 impl Function {
+    #[inline]
     pub(crate) fn new(term:Term) -> Function {
         Self {term, conditions: vec![], assertions: vec![] }
     }
+    #[inline]
     pub fn is_fact(&self) -> bool {
         self.conditions.len() == 0
     }
+    #[inline]
     pub fn is_inference(&self) -> bool {
         self.conditions.len() > 0
     }
+    #[inline]
     pub fn is_multi_inference(&self) -> bool {
         self.conditions.len() > 1
     }
+    #[inline]
     pub fn is_action(&self) -> bool {
         self.assertions.len() != 0
     }
@@ -233,17 +246,24 @@ impl fmt::Display for Function {
         write!(f, "")
     }
 }
+impl PartialEq for Function {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.term.name == other.term.name && self.term.arguments.len() == other.term.arguments.len()
+    }
+}
 
 /// FunctionList
 pub struct FunctionList {
     pub(crate) list: Vec<Function>
 }
 impl FunctionList {
+    #[inline]
     pub(crate) fn new() -> FunctionList { Self { list: vec![] } }
+    #[inline]
     pub(crate) fn add(&mut self, function: Function) {
         self.list.push(function);
     }
-    // pub(crate) fn clear(&mut self) {self.list.clear() }
 }
 impl fmt::Display for FunctionList {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -261,14 +281,36 @@ pub struct FactBase {
     pub(crate) actions: FunctionList
 }
 impl FactBase {
+    #[inline]
     pub(crate) fn new() -> FactBase {
         Self { facts:FunctionList::new(), inferences:FunctionList::new(), actions:FunctionList::new() }
     }
-    // pub(crate) fn clear(&mut self) {
-    //     self.facts.clear();
-    //     self.inferences.clear();
-    //     self.actions.clear();
-    // }
+    #[inline]
+    pub(crate) fn find(&self, other:&Function, mode: &Mode) -> Vec<&Function> {
+        let mut list:Vec<&Function> = vec![];
+        if mode.query_facts {
+            for function in &self.facts.list {
+                if function == other {
+                    list.push(function);
+                }
+            }
+        }
+        if mode.query_inferences {
+            for function in &self.inferences.list {
+                if function == other {
+                    list.push(function);
+                }
+            }
+        }
+        if mode.query_actions {
+            for function in &self.actions.list {
+                if function == other {
+                    list.push(function);
+                }
+            }
+        }
+        list
+    }
 }
 impl fmt::Display for FactBase {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -277,5 +319,3 @@ impl fmt::Display for FactBase {
         write!(f, "{}", self.actions)
     }
 }
-
-

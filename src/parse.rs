@@ -21,7 +21,7 @@ pub fn parse_string_to_factbase(contents: String, mode: &Mode) -> Result<FactBas
             }
         };
         if function.is_fact() {
-            factbase.facts.add(function)
+            factbase.facts.add(function);
         } else if function.is_action() {
             factbase.actions.add(function)
         } else {
@@ -33,7 +33,7 @@ pub fn parse_string_to_factbase(contents: String, mode: &Mode) -> Result<FactBas
 
 
 /// parse_function: returns Function
-fn parse_function(line: String) -> Result<Function, String> {
+pub(crate) fn parse_function(line: String) -> Result<Function, String> {
     let sec1: Vec<&str> = line.split(':').collect();
     let term = parse_term(sec1[0])?;
     let mut conditions: Vec<Condition> = vec![];
@@ -55,13 +55,14 @@ fn parse_function(line: String) -> Result<Function, String> {
     }
 
     // literals not allowed in facts.
-    if function.is_fact() {
-        for arg in &function.term.arguments {
-            if arg.is_literal() {
-                return Err(format!("Literal argument is invalid in fact \"{}\" ", function.term));
-            }
-        }
-    }
+    // fixme not allowing literals in facts here is preventing literals in queries. Not good! Need a different solution.
+    // if function.is_fact() {
+    //     for arg in &function.term.arguments {
+    //         if arg.is_literal() {
+    //             return Err(format!("Literal argument is invalid in fact \"{}\" ", function.term));
+    //         }
+    //     }
+    // }
 
     // literals not allowed in assertions
     if function.is_action() {
@@ -153,7 +154,10 @@ fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
     for i in items {
         a = i;
         let mut chars = i.chars();
-        let is_literal = chars.next().unwrap() == '=';
+        let is_literal = match chars.next() {
+            Some(c) => c == '=',
+            None          => return Err(format!("Expecting argument in {}", arg_string))
+        };
         if is_literal {
             a = chars.as_str();
         }
