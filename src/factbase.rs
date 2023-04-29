@@ -325,6 +325,11 @@ impl FactBase {
                 }
             }
         }
+        // print!("find: {}, {} -> ", mode.query_inferences, other);
+        // for l in &list {
+        //     print!("[{}], ", l)
+        // }
+        // println!();
         list
     }
 }

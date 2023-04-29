@@ -1,7 +1,6 @@
 // Zoelver main
-// todo
-// todo multi-inference query
-// todo write some kind of test harness for query
+// todo test query module ...
+// todo maybe find should filter facts with literals rather than doing it in eval_fact ... ?
 // todo read command line argument and suppress all output except results. -i <script> -l <file> -v -$ <goal> -? <goal> -s
 // todo expand invariant inferences
 // todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
@@ -133,7 +132,7 @@ fn input_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode, last:
     let contents = read_file_arg(user_cmd, "script")?;
     for (n, line) in contents.split("\n").enumerate() {
         if mode.verbose {
-            println!("{}: {}", n, line);
+            println!("{}: {}", n+1, line);
         }
         match process_cmd(line, factbase_ref, mode, last) {
             Ok(val) => {

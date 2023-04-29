@@ -84,11 +84,11 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
         println!("{}query: {}", "..".repeat(mode.query_level as usize), goal);
     }
     mode.query_level += 1;
-    if mode.query_level > mode.deepest_query {
-        mode.deepest_query = mode.query_level
-    }
     if mode.query_level > mode.max_query_level {
         return Err(format!("Max query depth {} exceeded solving {}.", mode.max_query_level, goal));
+    }
+    if mode.query_level > mode.deepest_query {
+        mode.deepest_query = mode.query_level
     }
 
     // evaluate pre-condition functions
@@ -107,6 +107,12 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
 
     // fixme: meed a better place to dedup. We should dedup only when dups are created ...
     dedup(&mut query_return.values);
+
+    if mode.query_level == 0 {
+        return Err(format!("Query level underflow solving \"{}\".", goal));
+    } else {
+        mode.query_level -= 1;
+    }
     Ok(query_return)
 }
 
@@ -116,19 +122,21 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
 fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
     let mut prior_is_negation = false;
     let mut inference_return:QueryReturn = QueryReturn { status: true, values: vec![] };
-    let mut facts_only_mode = mode.clone();
-    facts_only_mode.query_inferences = false;
-    facts_only_mode.query_actions = false;
+    let mut mode_facts_only = Mode {
+        query_inferences: false,
+        query_actions: false,
+        ..*mode
+    };
 
-    for condition in &function.conditions {
+    for (cx, condition) in &mut function.conditions.iter().enumerate() {
         let new_goal:Function = bind_goal_values_to(goal, condition);
-        let condition_return = if new_goal.term.name == condition.term.name { // use facts only for self-references
-             _query(&new_goal, &factbase, &mut facts_only_mode)?
+        let condition_return = if goal.term.name == condition.term.name { // use facts only for self-references
+             _query(&new_goal, &factbase, &mut mode_facts_only)?
         } else {
              _query(&new_goal, &factbase, mode)?
         };
 
-        if !inference_return.values.is_empty() {
+        if cx > 0 { // todo was "&& !inference_return.values.is_empty() {" not needed?
             let op = if !condition.is_negation() && !prior_is_negation { MergeOp::JOIN } else { MergeOp::DIFF };
             inference_return = merge_returns(inference_return, condition_return, &condition.merge_map, op);
             prior_is_negation = condition.is_negation();
@@ -149,8 +157,8 @@ enum MergeOp {
 }
 
 #[inline]
-/// merge_returns: Inference carries the results for the whole inference so far. Condition are the most recent
-/// results to be merged. Returns merged results through either a JOIN or DIFFerence operation.
+/// merge_returns: Inference carries the results for the whole inference so far. Condition has the most recent
+/// results to be merged. Returns the merged results through either a JOIN or DIFFerence operation.
 /// where: Join - reject tuples where any value in common do not match. Otherwise, include values not in common in combined tuple.
 ///        Diff - include all tuples in the inference result and reject tuples in the condition where all values in common match.
 fn merge_returns(inference: QueryReturn, condition: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp) -> QueryReturn {
@@ -222,20 +230,19 @@ fn bind_goal_values_to(goal: &Function, condition: &Condition) -> Function {
 #[inline]
 fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &QueryReturn) -> Vec<ValTuple> {
     let mut keep_it: bool;
-    let mut name: Symbol;
     let mut new_query_values: Vec<ValTuple> = Vec::with_capacity(query_return.values.len());
     // for all tuples in the QueryReturn
-    // todo: is there a way to move an entire column at once without iterating over every tuple.
+    // todo: is there a way to move an entire column at once without iterating over every tuple?
     for tuple in &query_return.values {
         let mut new_tuple: Vec<Symbol> = Vec::with_capacity(goal.term.arguments.len() + condition.term.arguments.len());
         keep_it = true;
         // for each argument in the goal
         // todo no need to bind_values if there are no literals in the goal AND the arg_map has the same order as the goal
         for (ax, arg) in goal.term.arguments.iter().enumerate() {
-            name = if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else { tuple[ax] };
+            let value = if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else { tuple[ax] };
             // If the goal is a literal, we include only those tuples matching names.
-            if !arg.is_literal() || (arg.is_literal() && arg.name == name) {
-                new_tuple.push(name);
+            if !arg.is_literal() || (arg.is_literal() && arg.name == value) {
+                new_tuple.push(value);
             } else if arg.is_literal() {
                 keep_it = false;
                 break
