@@ -5,7 +5,6 @@ corridor(from, to): corridor(to, from)
 locked(from, to): locked(to, from)
 risky(from, to): risky(to, from)
 lockcolor(from, to, color): lockcolor(to, from, color)
-unlock(from, to, key, color): unlock(to, from, key, color)
 move(from, to): heroat(from), corridor(from, to), !locked(from, to)
 
 # Allowed Actions

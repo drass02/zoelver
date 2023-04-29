@@ -1,16 +1,17 @@
 // Zoelver main
 // todo
-// todo read command line argument and suppress all output except results. -i <script> -l <file> -v -$ <goal> -? <goal> -s
-// todo query command
+// todo multi-inference query
 // todo write some kind of test harness for query
-// todo write command line interface
+// todo read command line argument and suppress all output except results. -i <script> -l <file> -v -$ <goal> -? <goal> -s
 // todo expand invariant inferences
 // todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
 // todo write solve ... think about how solve strategies can be selected on the fly, maybe try on e after another.
 // todo test with gripper problem in iCloud/slowver/image
-// todo syntax command
+// todo make sure syntax command it accurate
 // todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
 // todo Optimizations:
+//    -- solve mode never passes literals to conditions so there is no need for map_goal_values_to
+//    -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
 //    -- use capacity when allocating vecs to save on allocations.
 //    -- use Symbol for arguments in facts, rather that is_literal.
 //    -- for IW, determine novel based on new facts only
@@ -27,10 +28,11 @@
 use std::{fs, io, process};
 use std::io::Write;
 use std::fmt::Write as FmtWrite;
-use CmdReturn::{CmdFunc, CmdHelp, CmdInvalid, CmdNone};
 use factbase::FactBase;
+use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, QR, Assert};
 use crate::parse::{parse_string_to_factbase, parse_function};
-use crate::query::{format_query_return, query};
+use crate::query::{query, QueryResult, QueryReturn};
+
 
 mod factbase;
 mod parse;
@@ -43,7 +45,7 @@ const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
 const MAX_SOLVE_ITERATIONS: u32 = 0;
 
-
+#[derive(Clone)]
 /// Mode: global settings
 pub struct Mode {
     verbose: bool,
@@ -55,11 +57,13 @@ pub struct Mode {
     query_level: u32,           // current query level
     deepest_query: u32,         // deepest query executed
     max_query_level: u32,       // maximum allowed query depth
-    _max_solve_iterations: u32   // maximum number of solver irterations
+    _max_solve_iterations: u32,  // maximum number of solver iterations
+
 }
 impl Mode {
     fn new() -> Self {
-        Self { verbose: false,
+        Self {
+            verbose: false,
             query_facts: true,
             query_inferences: true,
             query_actions: true,
@@ -87,18 +91,17 @@ fn read_file_arg(user_cmd: &str, default: &str) -> Result<String, String> {
     }
 }
 
+// command processors -------------------------
 
 /// show_cmd: display factbase
-fn show_cmd(_user_cmd: &str, factbase_ref: &mut FactBase, _mode: &mut Mode) -> Result <(), String> {
+fn show_cmd(factbase_ref: &FactBase) {
     println!("Zoelver Factbase");
     println!("----------------");
     print!("{}", factbase_ref);
-    Ok(())
 }
 
-
 /// dump_cmd: display factbase in debug format
-fn dump_cmd(_user_cmd: &str, factbase_ref: &mut FactBase, _mode: &mut Mode) -> Result <(), String> {
+fn dump_cmd(factbase_ref: &FactBase) {
     println!("Zoelver Factbase");
     println!("----------------");
     for inference in &factbase_ref.inferences.list {
@@ -123,48 +126,26 @@ fn dump_cmd(_user_cmd: &str, factbase_ref: &mut FactBase, _mode: &mut Mode) -> R
             println!("    --> To:   {:?}", assertion.to_arg_map);
         }
     }
-    Ok(())
 }
 
-
 /// input_cmd: read command input from script file path, or "script" by default.
-fn input_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Result<(), String> {
+fn input_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode, last: &mut QueryReturn) -> Result<(), String> {
     let contents = read_file_arg(user_cmd, "script")?;
     for (n, line) in contents.split("\n").enumerate() {
         if mode.verbose {
             println!("{}: {}", n, line);
         }
-        process_cmd(line, factbase_ref, mode)?;
+        match process_cmd(line, factbase_ref, mode, last) {
+            Ok(val) => {
+                if let Some(qr) = val {
+                    *last = qr
+                }
+            }
+            Err(e) => { return Err(e);}
+        }
     }
     Ok(())
 }
-
-
-/// synt_cmd: display factbase syntax.
-fn syntax_cmd(_user_cmd: &str, _factbase: &mut FactBase, _mode: &mut Mode) -> Result <(), String> {
-    println!("Zoelver Factbase Syntax");
-    println!("------------------------------------------------------------------------");
-    println!("<string>         -- alphanumeric characters and '_'");
-    println!("<variable>       -- <string> (e.g. 'foo')");
-    println!("<literal>        -- '='<string> (e.g., '=foo')");
-    println!("<arg>            -- <literal> || <variable>");
-    println!("<term>           -- <string>(<arg>, <arg>, ... )");
-    println!("<name>           -- <string>(<var>, <var>, ... )");
-    println!("<fact>           -- <name>");
-    println!("<condition>      -- <term>, <term>, ...");
-    println!("<assertion>      -- <name>");
-    println!("<negation>       -- !<name>");
-    println!("<inference>      -- <name>: <condition>");
-    println!("<action>         -- <assertion> | <negation>");
-    println!("<action_list>    -- <action>, <action>, ... ");
-    println!("<function>       -- <fact> | <inference> | <inference> '>' <action_list>");
-    println!("<factbase>       -- <function>, <function>, ...");
-    println!("#                -- comment line");
-    println!("------------------------------------------------------------------------");
-
-    Ok(())
-}
-
 
 /// load_cmd: load factbase from config file path (or "config" by fault) into factbase_ref.
 fn load_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
@@ -177,91 +158,143 @@ fn load_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Res
     Ok(())
 }
 
-
 /// verb_cmd: toggle verbose mode.
-fn verb_cmd(_user_cmd: &str, _factbase_ref: &mut FactBase, mode: &mut Mode) -> Result <(), String>{
+fn verb_cmd(mode: &mut Mode) {
     mode.verbose = !mode.verbose;
     println!("Verbose = {}", mode.verbose);
-    Ok(())
 }
 
-
 /// exit_cmd: exit the program
-fn exit_cmd(_user_cmd: &str, _factbase_ref: &mut FactBase, _mode: &mut Mode) -> Result <(), String>{
+fn exit_cmd() {
     process::exit(0);
 }
 
-
 /// query_cmd: execute query for specified term
-fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
+fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> QueryResult {
     let function: String = user_cmd.split_whitespace().collect();
     if function.len() == 0 {
         return Err(format!("Expecting <term>."))
     }
     let goal = parse_function(function)?;
     let qr = query(&goal, factbase_ref, mode)?;
-    print!("{}", format_query_return(&goal, qr, mode));
-    Ok(())
-}
-
-
-/// my_starts_with: variation on starts_with() trait. Returns true if <string> matches <pat> for the length of either.
-fn my_starts_with(string: &str, pat: &str) -> bool {
-    let prefix: Vec<&str>= pat.split_whitespace().collect();
-    let i = string.chars().zip(prefix.get(0).unwrap().chars()).filter(|(a,b)| a == b).count();
-    i == string.len() || i == prefix[0].len()
-}
-
-/// my_strip_prefix_substring: variation on strip_prefix() trait. Strips as many prefix characters from string as are present, returns the rest.
-fn my_strip_prefix_substring<'a>(string: &'a str, prefix: &str) -> &'a str {
-    let mut substring= string;
-    for c in prefix.chars() {
-        substring = match substring.strip_prefix(c) {
-            None => {break}
-            Some(subs) => subs
-        };
+    if mode.verbose {
+        print!("{} = {}", goal, qr);
+    } else {
+        println!("{} = {}", goal, qr.status)
     }
-    substring
+    Ok(qr)
 }
 
 
-/// Command struct: contains command function to call for commands, help text, or invalid command.
-pub enum CmdReturn<'a> {
-    CmdInvalid,
-    CmdHelp(String),
-    CmdFunc(fn(&'a str, &mut FactBase, &mut Mode) -> Result <(), String>, &'a str),
-    CmdNone,
+/// result_cmd: display the last query result in 'data' form
+fn result_cmd(qr: &QueryReturn) {
+    println!("{}", qr.to_data());
 }
 
 
-
-/// parse_command: parse user input string. Returns command struct.
-fn parse_command(user_cmd: &str) -> CmdReturn {
-    struct Cmd {
-        name: &'static str,
-        desc: &'static str,
-        func: fn(&str, &mut FactBase, &mut Mode) -> Result<(), String>,
-        help: &'static str,
+/// assert_cmd: assert the expected last query result in 'data' form
+fn assert_cmd(user_cmd: &str, last: &QueryReturn) -> Result <(), String> {
+    let input = user_cmd.trim();
+    let data = last.from_data(input);
+    if data != *last {
+        Err(format!("Assert failed: \n{} != \n{}", data, last))
+    } else {
+        Ok(())
     }
+}
+
+
+/// syntax_cmd: display factbase syntax for documentation.
+fn syntax_cmd() {
+
+    let s =
+        "Zoelver Factbase Syntax
+         ------------------------------------------------------------------------
+         <string>         -- alphanumeric characters and '_'
+         <variable>       -- <string> (e.g. 'var')
+         <literal>        -- '='<string> (e.g., '=foo')
+         <arg>            -- <literal> | <variable>
+         <term>           -- <string>(<arg>, <arg>, ... )
+         <condition>      -- <term>, <term>, ...
+         <fact>           -- <term>
+         <inference>      -- <term>: <condition>
+         <assertion>      -- <term> | !<term>, ...
+         <action>         -- <term>: <condition> > <assertion>
+         <function>       -- <fact> | <inference> | <action>
+         <factbase>       -- <function>, <function>, ...
+         #                -- comment line
+         ------------------------------------------------------------------------
+         Note: <literal> may only be used in <arg> within a <condition>";
+
+    println!("{}", s);
+}
+
+/// Command enum and struct: defines command processor functions.
+pub enum Com<'a> {
+    Basic(fn()),
+    Display(fn(&FactBase)),
+    Standard(fn(&'a str, &mut FactBase, &mut Mode) -> Result <(), String>),
+    SetMode(fn(&mut Mode)),
+    Input(fn(&'a str, &mut FactBase, &mut Mode, &mut QueryReturn) -> Result <(), String>),
+    Query(fn(&'a str, &mut FactBase, &mut Mode) -> QueryResult),
+    QR(fn(&QueryReturn)),
+    Assert(fn(&str, &QueryReturn) -> Result <(), String>),
+}
+struct Cmd <'a>{
+    name: &'a str,
+    desc: &'a str,
+    func: Com<'a>,
+    help: &'a str,
+}
+
+/// process_cmd: parses user input and processes command. Returns any errors, and optionally a QueryReturn where apropriate.
+fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &mut QueryReturn) -> Result<Option<QueryReturn>, String> {
+
+    // Command table
     let cmd_table: Vec<Cmd> = vec![
-        Cmd { name: "help",    desc: "h[elp]        ", func: no_cmd,    help: "Help", }, // help trapped in match below, call format_help.
-        Cmd { name: "load",    desc: "l[oad]  <file>", func: load_cmd,  help: "Load fact base config from <file>", },
-        Cmd { name: "input",   desc: "i[nput] <file>", func: input_cmd, help: "Input commands from <file>", },
-        Cmd { name: "show",    desc: "s[how]        ", func: show_cmd,  help: "Show the function base", },
-        Cmd { name: "dump",    desc: "d[ump]        ", func: dump_cmd,  help: "Dump the function base for debugging", },
-        Cmd { name: "?",       desc: "?[uery] <term>", func: query_cmd, help: "Query a <term>", },
-        Cmd { name: "$olve",   desc: "$[olve] <term>", func: show_cmd,  help: "Solve for <term>", },
-        Cmd { name: "stats",   desc: "st[ats]       ", func: show_cmd,  help: "display solve statistics", },
-        Cmd { name: "trace",   desc: "t[race]       ", func: show_cmd,  help: "Toggle tracing level", },
-        Cmd { name: "verbose", desc: "v[erbose]     ", func: verb_cmd,  help: "Toggle verbose mode", },
-        Cmd { name: "syntax",  desc: "sy[ntax]      ", func: syntax_cmd,help: "Display config file syntax", },
-        Cmd { name: "exit",    desc: "e[xit]        ", func: exit_cmd,  help: "Exit the program", },
-        Cmd { name: "#",       desc: "#             ", func: no_cmd,    help: "Comment.", }, // comment trapped in match below, does nothing
+        Cmd { name: "help",    desc: "h[elp]        ", func: Basic(no_cmd),      help: "Help", },
+        Cmd { name: "load",    desc: "l[oad]  <file>", func: Standard(load_cmd), help: "Load fact base config from <file>", },
+        Cmd { name: "show",    desc: "s[how]        ", func: Display(show_cmd),  help: "Show the function base", },
+        Cmd { name: "dump",    desc: "d[ump]        ", func: Display(dump_cmd),  help: "Dump the function base for debugging", },
+        Cmd { name: "input",   desc: "i[nput] <file>", func: Input(input_cmd),   help: "Input commands from <file>", },
+        Cmd { name: "?",       desc: "?[uery] <term>", func: Query(query_cmd),   help: "Query a <term>", },
+        Cmd { name: "$olve",   desc: "$[olve] <term>", func: Basic(no_cmd),      help: "Solve for <term>", },
+        Cmd { name: "assert",  desc: "a[ssert]<data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
+        Cmd { name: "result",  desc: "r[esult]      ", func: QR(result_cmd),     help: "Display the last query result <data>", },
+        Cmd { name: "stats",   desc: "st[ats]       ", func: Basic(no_cmd),      help: "display solve statistics", },
+        Cmd { name: "trace",   desc: "t[race]       ", func: Basic(no_cmd),      help: "Toggle tracing level", },
+        Cmd { name: "verbose", desc: "v[erbose]     ", func: SetMode(verb_cmd),  help: "Toggle verbose mode", },
+        Cmd { name: "syntax",  desc: "sy[ntax]      ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
+        Cmd { name: "exit",    desc: "e[xit]        ", func: Basic(exit_cmd),    help: "Exit the program", },
+        Cmd { name: "#",       desc: "#             ", func: Basic(no_cmd),      help: "Comment.", },
+
     ];
+    // Helper functions
+    /// my_starts_with: variation on starts_with() trait. Returns true if <string> matches <pat> for the length of either.
+    fn my_starts_with(string: &str, pat: &str) -> bool {
+        let prefix: Vec<&str>= pat.split_whitespace().collect();
+        let i = string.chars()
+            .zip(prefix.get(0).unwrap().chars()).filter(|(a,b)| a == b).count();
+        i == string.len() || i == prefix[0].len()
+    }
+    /// my_strip_prefix: variation on strip_prefix() trait. Strips as many prefix characters from string as are present,
+    /// returns the rest.
+    fn my_strip_prefix<'a>(string: &'a str, prefix: &'a str) -> &'a str {
+        let mut substring= string;
+        for c in prefix.chars() {
+            substring = match substring.strip_prefix(c) {
+                None => {break}
+                Some(subs) => subs
+            };
+        }
+        substring
+    }
 
-    fn no_cmd(_a: &str, _b: &mut FactBase, _c: &mut Mode) -> Result <(), String> { Ok(()) }
+    // stub for no command
+    fn no_cmd() { }
 
-    fn format_help(cmd_table: &Vec<Cmd>) -> String {
+    /// format_help: returns a help string derived from the command table.
+    fn format_help(cmd_table: Vec<Cmd>) -> String {
         let mut help_string = String::new();
         write!(help_string, "{} Help\n", NAME).unwrap();
         write!(help_string, "-----------------------------------------------------\n").unwrap();
@@ -271,34 +304,47 @@ fn parse_command(user_cmd: &str) -> CmdReturn {
         write!(help_string, "-----------------------------------------------------").unwrap();
         help_string
     }
+
+    // Process command mainline
+    let user_cmd = user_cmd.trim();
+    if user_cmd.len() == 0 {                    // ignore blank lines
+        return Ok(None)
+    }
     let com = cmd_table
         .iter()
         .filter(|c| my_starts_with(c.name, user_cmd))
         .next();
     match com {
-        Some(c) if c.name == "help" => CmdHelp(format_help(&cmd_table)),
-        Some(c) if c.name == "#" => CmdNone,
-        Some(c) => CmdFunc(c.func, my_strip_prefix_substring(user_cmd, c.name)),
-        None => CmdInvalid
+        Some(c) if c.name == "help"   => {println!("{}", format_help(cmd_table)); Ok(None)},
+        Some(c) => match c.func {
+            Basic(func)        => { func(); Ok(None) }
+            SetMode(func)  => { func(mode); Ok(None) }
+            Display(func) => { func(factbase); Ok(None) }
+            Standard(func)   => {
+                let user_cmd = my_strip_prefix(user_cmd, c.name);
+                func(user_cmd, factbase, mode)?;
+                Ok(None)
+            }
+            Input(func)   => {
+                let user_cmd = my_strip_prefix(user_cmd, c.name);
+                func(user_cmd, factbase, mode, last)?;
+                Ok(None)
+            }
+            Query(func)   => {
+                let user_cmd = my_strip_prefix(user_cmd, c.name);
+                let qr = func(user_cmd, factbase, mode)?;
+                Ok(Some(qr))
+            }
+            QR(func) => { func(last); Ok(None) }
+            Assert(func) => {
+                let user_cmd = my_strip_prefix(user_cmd, c.name);
+                func(user_cmd, last)?;
+                Ok(None)
+            }
+        },
+        None    => Err(format!("Invalid command. Try Help."))
     }
 }
-
-
-
-fn process_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Result<(), String> {
-    let user_cmd = user_cmd.trim();
-    if user_cmd.len() == 0 {    // ignore blank lines
-        return Ok(())
-    }
-    match parse_command(user_cmd) {
-        CmdHelp(s) => { println!("{}", s); Ok(()) },
-        CmdFunc(func, remainder) => func(remainder, factbase_ref, mode),
-        CmdInvalid => Err(String::from("Invalid Command. Try h for Help.")),
-        CmdNone => Ok(())
-    }
-}
-
-
 
 /// CLI main function
 fn main() {
@@ -308,6 +354,7 @@ fn main() {
     // initialize static values
     let mut factbase = FactBase::new();
     let mut mode = Mode::new();
+    let mut last_result = QueryReturn::new();
 
     // Main command loop ...
     let mut input_string = String::new();
@@ -317,10 +364,18 @@ fn main() {
         io::stdin().read_line(&mut input_string)
             .expect("Failed to read line.");
 
-        // let user_cmd:&str = input_string.split_whitespace().collect();
-        match process_cmd(&input_string, &mut factbase, &mut mode) {
-            Ok(_) => {}
-            Err(e) => {println!("{}", e)}
+        let user_cmd = input_string.trim();
+        if user_cmd.len() == 0 {
+            continue;
+        }
+
+        match process_cmd(user_cmd, &mut factbase, &mut mode, &mut last_result) {
+            Ok(val) => {
+                if let Some(qr) = val {
+                    last_result = qr
+                }
+            }
+            Err(e) => { println!("{}", e) }
         }
         input_string.clear();
     }

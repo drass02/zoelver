@@ -1,3 +1,5 @@
 # script
-l
-? corridor(x,y)
+l testing/inferences_fact_base.txt
+?young_student(x,y)
+assert true:emei:fred:
+?mother_of_young(x)

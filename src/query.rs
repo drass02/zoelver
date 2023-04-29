@@ -1,16 +1,71 @@
 // query.rs
 
+use std::fmt;
+use std::fmt::Formatter;
 use symbol::Symbol;
 use crate::factbase::{Argument, Condition, FactBase, Function, Term};
 use crate::Mode;
 
+
 type ValTuple = Vec<Symbol>;
 type QueryValues = Vec<ValTuple>;
-type QueryResult = Result<QueryReturn, String>;
+pub(crate) type QueryResult = Result<QueryReturn, String>;
 
-pub(crate) struct QueryReturn {
-    status: bool,
+#[derive(PartialEq)]
+pub struct QueryReturn {
+    pub(crate) status: bool,
     values: QueryValues
+}
+impl QueryReturn {
+    pub fn new() -> QueryReturn {
+        Self { status: false, values: vec![] }
+    }
+    pub fn to_data(&self) -> String {
+        let mut s = format!("{}:", self.status);
+        for tuple in &self.values {
+            for val in tuple.iter().take(1) {
+                s = s + format!("{}", val).as_str();
+            }
+            for val in tuple.iter().skip(1) {
+                s = s + format!(",{}", val).as_str();
+            }
+            s = s + format!(":").as_str();
+        }
+        s
+    }
+    pub fn from_data(&self, data: &str) -> QueryReturn {
+        let mut qr:QueryReturn = QueryReturn::new();
+        let items: Vec<&str> = data.split_terminator(":").collect();
+        for item in items.iter().take(1) {
+            qr.status = *item == "true";
+        }
+        for item in items.iter().skip(1) {
+            let args: Vec<&str> = item.split(",").collect();
+            let mut tuple: ValTuple = vec![];
+            for a in args {
+                let symbol:Symbol = a.into();
+                tuple.push(symbol);
+            }
+            qr.values.push(tuple);
+        }
+        qr
+    }
+}
+impl fmt::Display for QueryReturn {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}\n", self.status).unwrap();
+        for tuple in &self.values {
+            write!(f, "(").unwrap();
+            for v in tuple.iter().take(1) {
+                write!(f, "{}", v).unwrap();
+            }
+            for v in tuple.iter().skip(1) {
+                write!(f, ", {}", v).unwrap();
+            }
+            write!(f, ")\n").unwrap();
+        }
+        write!(f,"")
+    }
 }
 
 
@@ -24,11 +79,10 @@ pub(crate) fn query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> Qu
 
 /// _query: recursive entry point for query, same as above.
 fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
-
+    // some housekeeping
     if mode.verbose {
         println!("{}query: {}", "..".repeat(mode.query_level as usize), goal);
     }
-
     mode.query_level += 1;
     if mode.query_level > mode.deepest_query {
         mode.deepest_query = mode.query_level
@@ -37,64 +91,119 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
         return Err(format!("Max query depth {} exceeded solving {}.", mode.max_query_level, goal));
     }
 
-    // find the functions we need to work on
+    // evaluate pre-condition functions
     let functions = factbase.find(&goal, mode);
     let mut query_return: QueryReturn = QueryReturn { status: false, values: vec![] };
-
-    // evaluate each function we found
     for function in functions {
         let mut function_return = if function.is_fact() {
             eval_fact(goal, function, factbase)?
         } else {
             eval_inference(goal, function, factbase, mode)?
         };
+        // append the results of each function to QueryReturn with OR for status
         query_return.status  = query_return.status || function_return.status;
         query_return.values.append(function_return.values.as_mut());
     }
 
+    // fixme: meed a better place to dedup. We should dedup only when dups are created ...
     dedup(&mut query_return.values);
-
     Ok(query_return)
 }
 
 
+#[inline]
 /// eval_inference: evaluate dependent conditions through recursive calls, return results
 fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
-    let mut inference_return:QueryReturn = QueryReturn { status: false, values: vec![] };
+    let mut prior_is_negation = false;
+    let mut inference_return:QueryReturn = QueryReturn { status: true, values: vec![] };
+    let mut facts_only_mode = mode.clone();
+    facts_only_mode.query_inferences = false;
+    facts_only_mode.query_actions = false;
+
     for condition in &function.conditions {
         let new_goal:Function = bind_goal_values_to(goal, condition);
-        let mut condition_return:QueryReturn;
-        if new_goal.term.name == condition.term.name {
-            let save_query_inferences = mode.query_inferences;
-            let save_query_actions = mode.query_actions;
-            mode.query_inferences = false;
-            mode.query_actions = false;
-            condition_return = _query(&new_goal, &factbase, mode)?;
-            mode.query_inferences = save_query_inferences;
-            mode.query_actions = save_query_actions;
+        let condition_return = if new_goal.term.name == condition.term.name { // use facts only for self-references
+             _query(&new_goal, &factbase, &mut facts_only_mode)?
         } else {
-            condition_return = _query(&new_goal, &factbase, mode)?;
-        }
-        //process the result
-        if condition.is_negation() {
-            condition_return.status = !condition_return.status;
-        }
-        inference_return.status = inference_return.status && condition_return.status;
-        inference_return.values.append(&mut bind_goal_values_from(goal, condition, condition_return));
+             _query(&new_goal, &factbase, mode)?
+        };
 
+        if !inference_return.values.is_empty() {
+            let op = if !condition.is_negation() && !prior_is_negation { MergeOp::JOIN } else { MergeOp::DIFF };
+            inference_return = merge_returns(inference_return, condition_return, &condition.merge_map, op);
+            prior_is_negation = condition.is_negation();
+        } else {
+            inference_return.values = condition_return.values;
+            inference_return.status = condition_return.status;
+        }
     }
+    inference_return.values = bind_goal_values_from(goal, &function.conditions[0], &inference_return);
+    inference_return.status = inference_return.values.len() != 0;
     Ok(inference_return)
 }
 
-#[inline]
-// eval_fact - Facts are always true and values are the fact argument names themselves.
-fn eval_fact(_goal: &Function, function: &Function, _factbase: &FactBase) -> QueryResult {
-    // fixme: store facts without is_literal so there is no need to iterate here.
-    Ok(QueryReturn {status: true, values: vec![function.term.arguments.iter().map(|x| x.name).collect()]})
+
+enum MergeOp {
+    JOIN,
+    DIFF,
 }
 
 #[inline]
-/// bind_goal_values_to: bind values from <goal> to <condition> according to <to_arg_map>
+/// merge_returns: Inference carries the results for the whole inference so far. Condition are the most recent
+/// results to be merged. Returns merged results through either a JOIN or DIFFerence operation.
+/// where: Join - reject tuples where any value in common do not match. Otherwise, include values not in common in combined tuple.
+///        Diff - include all tuples in the inference result and reject tuples in the condition where all values in common match.
+fn merge_returns(inference: QueryReturn, condition: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp) -> QueryReturn {
+
+    let mut new_return: QueryReturn = QueryReturn { status: false, values: vec![] };
+    let mut all_tuples_matched:bool;
+    let mut all_args_matched:bool;
+
+    new_return.values = Vec::with_capacity(inference.values.len());
+    for i_tuple in inference.values {
+        all_tuples_matched = true;
+        for c_tuple in &condition.values {
+            let mut join_tuple = i_tuple.clone();
+            all_args_matched = true;
+            for (vx, value) in c_tuple.iter().enumerate() {
+                match map[vx] {
+                    Some(x) => if *value != i_tuple[x] { all_args_matched = false; break },
+                    None =>    if let MergeOp::JOIN = op { join_tuple.push(*value) }
+                }
+            }
+            match op {
+                MergeOp::JOIN =>  if all_args_matched { new_return.values.push(join_tuple) }
+                MergeOp::DIFF =>  if all_args_matched { all_tuples_matched = false; break }
+            }
+        }
+        match op {
+            MergeOp::JOIN => { } ,
+            MergeOp::DIFF => if !all_tuples_matched { new_return.values.push(i_tuple) },
+        }
+    }
+    new_return.status = new_return.values.len() != 0;
+    new_return
+}
+
+
+#[inline]
+/// eval_fact: Returns values for fact. Status will be false if any literal values in the goal do not match those in the fact.
+fn eval_fact(goal: &Function, function: &Function, _factbase: &FactBase) -> QueryResult {
+    let mut values: ValTuple = Vec::with_capacity(goal.term.arguments.len());
+    for (ax, arg) in goal.term.arguments.iter().enumerate() {
+        if arg.is_literal() && (arg.name != function.term.arguments[ax].name) {
+            return Ok(QueryReturn{status: false, values: vec![]})
+        } else {
+            values.push(function.term.arguments[ax].name);
+        }
+    }
+    Ok(QueryReturn {status: true, values: vec![values]})
+}
+
+
+#[inline]
+/// bind_goal_values_to: bind values from <goal> to <condition> according to <to_arg_map>.
+/// Returns new function with goal values in place.
 fn bind_goal_values_to(goal: &Function, condition: &Condition) -> Function {
     let mut new_args: Vec<Argument> = Vec::with_capacity(goal.term.arguments.len());
     for ax in 0..condition.term.arguments.len() {
@@ -104,45 +213,47 @@ fn bind_goal_values_to(goal: &Function, condition: &Condition) -> Function {
             condition.term.arguments[ax].clone()
         });
     }
-    Function::new(Term::new(goal.term.name, goal.term.is_negation(), new_args))
+    Function::new(Term::new(condition.term.name, condition.term.is_negation(), new_args))
 }
 
-/// bind_goal_values_from: bind values from <query_return> back to <goal>
+
+/// bind_goal_values_from: bind values from a condition <query_return> back to <goal>.
+/// Returns a new Vec<ValTuple> w/ values bound. if goal has literals, only tuples with matching values are returned.
 #[inline]
-fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: QueryReturn) -> Vec<ValTuple> {
-
-    // fixme --- need to filter results if there are literals in <goal>
-
+fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &QueryReturn) -> Vec<ValTuple> {
+    let mut keep_it: bool;
+    let mut name: Symbol;
     let mut new_query_values: Vec<ValTuple> = Vec::with_capacity(query_return.values.len());
-    for tuple in query_return.values {
-        let mut new_tuple: Vec<Symbol> = Vec::with_capacity(goal.term.arguments.len());
-        for ax in 0..goal.term.arguments.len() {
-            new_tuple.push(if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else { tuple[ax] });
+    // for all tuples in the QueryReturn
+    // todo: is there a way to move an entire column at once without iterating over every tuple.
+    for tuple in &query_return.values {
+        let mut new_tuple: Vec<Symbol> = Vec::with_capacity(goal.term.arguments.len() + condition.term.arguments.len());
+        keep_it = true;
+        // for each argument in the goal
+        // todo no need to bind_values if there are no literals in the goal AND the arg_map has the same order as the goal
+        for (ax, arg) in goal.term.arguments.iter().enumerate() {
+            name = if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else { tuple[ax] };
+            // If the goal is a literal, we include only those tuples matching names.
+            if !arg.is_literal() || (arg.is_literal() && arg.name == name) {
+                new_tuple.push(name);
+            } else if arg.is_literal() {
+                keep_it = false;
+                break
+            }
         }
-        new_query_values.push(new_tuple);
+        if keep_it {
+            new_query_values.push(new_tuple);
+        }
     }
     new_query_values
 }
 
+
 #[inline]
-// dedup Query Values ... Expensive. Should be called only when necessary
+/// dedup: remove duplicates from QueryValues in place. Sorts as a side-effect.
 fn dedup(values: &mut QueryValues) {
     values.sort();
     values.dedup();
 }
 
-pub(crate) fn format_query_return(goal: &Function, query_return: QueryReturn, _mode: &Mode) -> String {
 
-    let mut string = format!("{} = {}\n", goal, query_return.status);
-    for tuple in query_return.values {
-        string = string + &*format!("(");
-        for v in tuple.iter().take(1) {
-            string = string + &*format!("{}", v);
-        }
-        for v in tuple.iter().skip(1) {
-            string = string + &*format!(", {}", v);
-        }
-        string = string + &*format!(")\n");
-    }
-    string
-}

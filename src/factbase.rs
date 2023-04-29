@@ -1,12 +1,13 @@
-/// factbase.rs: factbase struct definitions.
+/// factbase.rs
 
 use std::fmt;
 use std::fmt::{Formatter};
 use symbol::Symbol;
 use crate::Mode;
 
+
 /// Argument
-#[derive(PartialEq, Eq, Debug, Clone)]
+#[derive(PartialEq, Eq, Debug, Clone, Copy)]
 pub struct Argument {
     pub(crate) name: Symbol,
     is_literal: bool,
@@ -63,8 +64,10 @@ impl fmt::Display for Term {
 #[derive(Debug)]
 pub struct Condition {
     pub(crate) term: Term,
+    // todo flag if args in function and condition is the same. no need for binding from values.
     pub(crate) from_arg_map: Vec<Option<usize>>,
     pub(crate) to_arg_map: Vec<Option<usize>>,
+    // todo don't seem to need to_arg_map ... ???
     pub(crate) merge_map: Vec<Option<usize>>
 }
 impl Condition {
@@ -128,18 +131,19 @@ impl Function {
         //   (2) generate 'merge arguments' maps.
         if self.is_multi_inference() {
             self.conditions.sort_by_key(|k| k.is_negation());
-            self.conditions.reverse();
-            self.make_merge_map()?;
+            // self.conditions.reverse();
+            self.make_multi_maps()?;
+
         }
 
         // for all inferences, build 'from arguments' and 'to arguments' maps for all conditions
-        if self.is_inference() {
+        else if self.is_inference() {
             for ix in 0..self.conditions.len() {
                 self.conditions[ix].from_arg_map = self.make_from_map(&self.conditions[ix].term.arguments);
                 self.conditions[ix].to_arg_map   = self.make_to_map(&self.conditions[ix].term.arguments);
             }
         }
-        // for actions, generate 'to argument' maps for each assertion
+        // for actions only, generate 'to argument' maps for each assertion
         if self.is_action() {
             for ix in 0..self.assertions.len() {
                 self.assertions[ix].to_arg_map   = self.make_to_map(&self.assertions[ix].term.arguments);
@@ -158,7 +162,6 @@ impl Function {
         arg_map
     }
 
-
     /// make_from_map: map condition argument values back to function arguments.
     fn make_from_map(&self, from_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
         let mut arg_map: Vec<Option<usize>> = vec![];
@@ -169,12 +172,13 @@ impl Function {
     }
 
 
-    /// make_marge_map: map of common arguments between conditions.
-    // For use during evaluation. Condition arguments are merged from right to left. The results are
-    // cumulative, and each reflects the merging of results of evaluation of all conditions to the
-    // right. Therefore merge_map[x] in a condition holds the position of the corresponding argument
-    // (after joins) in the condition to its left, or None if not present.
-    fn make_merge_map(&mut self) -> Result<(), String> {
+    /// make_multi_maps: sets arg_maps for multi-inferences
+    // Conditions for multi-inferences are merged together during evaluation. Each conditions results are merged with
+    // accumulated results to that point. Therefore merge_map[x] in a condition holds the position that the xth argument
+    // in the accumulated result has in the prior results, or None if not present. Similarly,
+    // from_arg_map[x] holds the position that the xth argument in the accumulated has in the goal, or None if not present.
+    // On the other hand, to_arg_maps reflect the positions of arguments before any conditions are evaluated.
+    fn make_multi_maps(&mut self) -> Result<(), String> {
 
         // Ensure that we are dealing with a multi_inference.
         if !self.is_multi_inference() {
@@ -205,19 +209,31 @@ impl Function {
             // record the position that each current argument holds in the left condition
             // for non-negations, add argument to next_args if None is found
             let mut merge_map: Vec<Option<usize>> = vec![];
-            for arg in current_arguments {
-                merge_map.push(left_condition.term.arguments.iter().position(|a| *a == arg));
+            for arg in &current_arguments {
+                merge_map.push(left_condition.term.arguments.iter().position(|a| a == arg));
                 if !self.conditions[cx - 1].is_negation() {
                     if let Some(None) = merge_map.last() {
-                        next_arguments.push(arg);
+                        next_arguments.push(*arg);
                     }
                 }
             }
 
+            // Make the other maps: to_map based on the original arguments, and from_map based on merged ones.
+            self.conditions[cx].to_arg_map   = self.make_to_map(&self.conditions[cx].term.arguments);
+            self.conditions[cx].from_arg_map = self.make_from_map(&current_arguments);
+
+
             // Store the merge map into the condition and set up current_arguments for nect pass.
             self.conditions[cx].merge_map = merge_map;
+
+            // set current_arguments for next pass
             current_arguments = next_arguments;
         }
+
+        // make from and to maps for the final condition
+        self.conditions[0].to_arg_map   = self.make_to_map(&self.conditions[0].term.arguments);
+        self.conditions[0].from_arg_map = self.make_from_map(&current_arguments);
+
         Ok(())
     }
 
