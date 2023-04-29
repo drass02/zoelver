@@ -108,6 +108,9 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
     // fixme: meed a better place to dedup. We should dedup only when dups are created ...
     dedup(&mut query_return.values);
 
+    if goal.term.is_negation() {
+        query_return.status = !query_return.status;
+    }
     if mode.query_level == 0 {
         return Err(format!("Query level underflow solving \"{}\".", goal));
     } else {
@@ -136,9 +139,12 @@ fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mod
              _query(&new_goal, &factbase, mode)?
         };
 
-        if cx > 0 { // todo was "&& !inference_return.values.is_empty() {" not needed?
+        if cx > 0 {
             let op = if !condition.is_negation() && !prior_is_negation { MergeOp::JOIN } else { MergeOp::DIFF };
             inference_return = merge_returns(inference_return, condition_return, &condition.merge_map, op);
+            // if condition.is_negation() {
+            //     inference_return.status = !inference_return.status;
+            // }
             prior_is_negation = condition.is_negation();
         } else {
             inference_return.values = condition_return.values;
@@ -146,37 +152,36 @@ fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mod
         }
     }
     inference_return.values = bind_goal_values_from(goal, &function.conditions[0], &inference_return);
-    inference_return.status = inference_return.values.len() != 0;
+    // inference_return.status = !inference_return.values.is_empty();
     Ok(inference_return)
 }
-
-
+/// MergeOp
+/// Join - reject tuples where any value in common do not match. Otherwise, include values not in common in combined tuple.
+/// Diff - include all tuples in the inference result and reject tuples in the condition where all values in common match.
 enum MergeOp {
     JOIN,
     DIFF,
 }
 
 #[inline]
-/// merge_returns: Inference carries the results for the whole inference so far. Condition has the most recent
-/// results to be merged. Returns the merged results through either a JOIN or DIFFerence operation.
-/// where: Join - reject tuples where any value in common do not match. Otherwise, include values not in common in combined tuple.
-///        Diff - include all tuples in the inference result and reject tuples in the condition where all values in common match.
-fn merge_returns(inference: QueryReturn, condition: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp) -> QueryReturn {
+/// merge_returns: <inf_return> carries the results for the whole inference so far. <cond_return> has the most recent
+/// results to be merged. The function returns the merged results through either a Join or Diff operation.
+fn merge_returns(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp) -> QueryReturn {
 
     let mut new_return: QueryReturn = QueryReturn { status: false, values: vec![] };
     let mut all_tuples_matched:bool;
     let mut all_args_matched:bool;
 
-    new_return.values = Vec::with_capacity(inference.values.len());
-    for i_tuple in inference.values {
+    new_return.values = Vec::with_capacity(inf_return.values.len());
+    for i_tuple in inf_return.values {
         all_tuples_matched = true;
-        for c_tuple in &condition.values {
+        for c_tuple in &cond_return.values {
             let mut join_tuple = i_tuple.clone();
             all_args_matched = true;
-            for (vx, value) in c_tuple.iter().enumerate() {
+            for (vx, &value) in c_tuple.iter().enumerate() {
                 match map[vx] {
-                    Some(x) => if *value != i_tuple[x] { all_args_matched = false; break },
-                    None =>    if let MergeOp::JOIN = op { join_tuple.push(*value) }
+                    Some(x) => if value != i_tuple[x] { all_args_matched = false; break },
+                    None =>    if let MergeOp::JOIN = op { join_tuple.push(value) }
                 }
             }
             match op {
@@ -186,10 +191,10 @@ fn merge_returns(inference: QueryReturn, condition: QueryReturn, map: &Vec<Optio
         }
         match op {
             MergeOp::JOIN => { } ,
-            MergeOp::DIFF => if !all_tuples_matched { new_return.values.push(i_tuple) },
+            MergeOp::DIFF => if all_tuples_matched { new_return.values.push(i_tuple) },
         }
     }
-    new_return.status = new_return.values.len() != 0;
+    new_return.status = !new_return.values.is_empty();
     new_return
 }
 

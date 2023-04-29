@@ -1,70 +1,70 @@
 l testing/negation_fact_base.txt
 s
 ?person(=emei)
-y (True, [[ValPair(name='=emei', value='emei')]])
+assert true:emei:
 ?!person(=emei)
-y (False, [[ValPair(name='=emei', value='emei')]])
+ass false:emei:
 ?person(=e)
-y (False, [])
+as false:
 ?!person(=e)
-y (True, [])
+as true:
 ?person(x)
-y (True, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+as true:emei:roberto:zoey:steven:
 ?!person(x)
-y (False, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+as false:emei:roberto:zoey:steven:
 ?being(=emei)
-y (True, [[ValPair(name='=emei', value='emei')]])
+as true:emei:
 ?!being(=emei)
-y (False, [[ValPair(name='=emei', value='emei')]])
+as false:emei:
 ?being(=e)
-y (False, [])
+as false:
 ?!being(=e)
-y (True, [])
+as true:
 ?being(x)
-y (True, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+as true:emei:roberto:zoey:steven:
 ?!being(x)
-y (False, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+as false:emei:roberto:zoey:steven:
 ?not_being(=emei)
-y (False, [[ValPair(name='=emei', value='emei')]])
+ass false:emei:
 ?!not_being(=emei)
-y (True, [[ValPair(name='=emei', value='emei')]])
+ass true:emei:
 ?not_being(=e)
-y (True, [])
+ass true:
 ?!not_being(=d)
-y (False, [])
+ass false:
 ?not_being(x)
-y (False, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+ass false:emei:roberto:zoey:steven:
 ?!not_being(x)
-y (True, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+ass true:emei:roberto:zoey:steven
 ?youth(=zoey)
-y (True, [[ValPair(name='=zoey', value='zoey')]])
+ass true:zoey:
 ?!youth(=zoey)
-y (False, [[ValPair(name='=zoey', value='zoey')]])
+ass false:zoey:
 ?youth(=e)
-y (False, [])
+ass false:
 ?!youth(=e)
-y (True, [])
+ass true:
 ?youth(x)
-y (True, [[ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+ass true:zoey:steven:
 ?!youth(x)
-y (False, [[ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+ass false:zoey:steven:
 ?old(=roberto)
-y (True, [[ValPair(name='=roberto', value='roberto')]])
+ass true:roberto:
 ?!old(=roberto)
-y (False, [[ValPair(name='=roberto', value='roberto')]])
+ass false:roberto:
 ?old(=e)
-y (False, [])
+ass false:
 ?!old(=e)
-y (True, [])
+ass true:
 ?old(x)
-y (True, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')]])
+ass true:emei:roberto:
 ?!old(x)
-y (False, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')]])
+ass false:emei:roberto:
 ?sick(x)
-y (False, [])
+ass false:
 ?!sick(x)
-y (True, [])
+ass true:
 ?healthy(x)
-y (True, [[ValPair(name='x', value='emei')], [ValPair(name='x', value='roberto')], [ValPair(name='x', value='zoey')], [ValPair(name='x', value='steven')]])
+ass true:emei:roberto:zoey:steven:
 ?pickup(x,y)
-y (True, [[ValPair(name='x', value='b1'), ValPair(name='y', value='key1')]])
+ass true:b1,key1:

@@ -127,8 +127,8 @@ impl Function {
     pub fn normalize(&mut self) -> Result<(), String> {
 
         // for inferences with multiple conditions:
-        //   (1) sort inference conditions so all negations are first, and
-        //   (2) generate 'merge arguments' maps.
+        //   (1) sort inference conditions so negations are together and last, and
+        //   (2) generate argument maps.
         if self.is_multi_inference() {
             self.conditions.sort_by_key(|k| k.is_negation());
             // self.conditions.reverse();
@@ -136,13 +136,14 @@ impl Function {
 
         }
 
-        // for all inferences, build 'from arguments' and 'to arguments' maps for all conditions
+        // for single-condition inferences: build 'from' and 'to' argument maps for each conditions
         else if self.is_inference() {
             for ix in 0..self.conditions.len() {
                 self.conditions[ix].from_arg_map = self.make_from_map(&self.conditions[ix].term.arguments);
                 self.conditions[ix].to_arg_map   = self.make_to_map(&self.conditions[ix].term.arguments);
             }
         }
+
         // for actions only, generate 'to argument' maps for each assertion
         if self.is_action() {
             for ix in 0..self.assertions.len() {
@@ -325,11 +326,6 @@ impl FactBase {
                 }
             }
         }
-        // print!("find: {}, {} -> ", mode.query_inferences, other);
-        // for l in &list {
-        //     print!("[{}], ", l)
-        // }
-        // println!();
         list
     }
 }

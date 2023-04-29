@@ -1,5 +1,8 @@
 # script
-l testing/inferences_fact_base.txt
+input testing/inferences_script.txt
+input testing/negation_script.txt
 v
-?parent(=emei, =steven)
-?child(=steven, =emei)
+#--------------------------------
+# ALL TESTS : PASS
+#--------------------------------
+v

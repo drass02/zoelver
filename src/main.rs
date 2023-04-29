@@ -1,6 +1,5 @@
 // Zoelver main
 // todo test query module ...
-// todo maybe find should filter facts with literals rather than doing it in eval_fact ... ?
 // todo read command line argument and suppress all output except results. -i <script> -l <file> -v -$ <goal> -? <goal> -s
 // todo expand invariant inferences
 // todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
@@ -9,19 +8,21 @@
 // todo make sure syntax command it accurate
 // todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
 // todo Optimizations:
-//    -- solve mode never passes literals to conditions so there is no need for map_goal_values_to
-//    -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
-//    -- use capacity when allocating vecs to save on allocations.
-//    -- use Symbol for arguments in facts, rather that is_literal.
-//    -- for IW, determine novel based on new facts only
-//    -- recompute inferences and actions for new facts only
-//    -- remove duplicates from query results is expensive ... do it only when necessary ...
-//    -- hash tables for factbase lookup
-//    -- hash joins
-//    -- multi-threading solve strategies
-//    -- Early exit from inferences if affirmative condition with arguments required for the function is false
-//    -- Early exit from inference if there are no affirmative values for negated conditions
-//    -- decorator tag to replace inference with facts at load time. --> @ in the inference name
+//      -- dedup wen dups are created rather than all the time.
+//      -- solve mode never passes literals to conditions so there is no need for map_goal_values_to
+//      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
+//      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ?
+//      -- use capacity when allocating vecs to save on allocations.
+//      -- use Symbol for arguments in facts, rather that is_literal.
+//      -- for IW, determine novel based on new facts only
+//      -- recompute inferences and actions for new facts only
+//      -- remove duplicates from query results is expensive ... do it only when necessary ...
+//      -- hash tables for factbase lookup
+//      -- hash joins
+//      -- multi-threading solve strategies
+//      -- Early exit from inferences if affirmative condition with arguments required for the function is false
+//      -- Early exit from inference if there are no affirmative values for negated conditions
+//      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
 
 
 use std::{fs, io, process};
