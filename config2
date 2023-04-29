@@ -1,0 +1,3 @@
+
+
+unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
