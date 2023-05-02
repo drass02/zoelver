@@ -121,7 +121,7 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
 
 #[inline]
 /// eval_inference: evaluate dependent conditions through recursive calls, return results
-fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
+pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
     let mut prior_is_negation = false;
     let mut inference_return:QueryReturn = QueryReturn { status: true, values: vec![] };
     let mut mode_facts_only = Mode {

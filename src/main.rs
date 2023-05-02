@@ -1,5 +1,11 @@
 // Zoelver main
-// todo write solve ... think about how solve strategies can be selected on the fly, maybe try on e after another.
+// todo write solve 1st pass ...
+// todo enable profiling:
+//      -- write BFS solver,
+//      -- read command line argument: -l<file> -v -$<goal> -st[ats], executes every -cmd and exits.
+//      -- implement a command to measure the elapsed time for a solve query and various stats:
+//              solve nodes created, inferences evaluated, condition merged, tuples compared.
+// todo think about how solve strategies can be selected on the fly ... maybe through a command
 // todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
 // todo test with gripper problem in iCloud/slowver/image
 // todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
@@ -22,11 +28,6 @@
 //      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ? for queries only, so not important.
 //      -- use Symbol for arguments in facts to avoid using 'is_literal'.
 
-// todo enable profiling:
-//      -- write BFS solver,
-//      -- read command line argument: -l<file> -v -$<goal> -st[ats], executes every -cmd and exits.
-//      -- implement a command to measure the elapsed time for a solve query and various stats:
-//              solve nodes created, inferences evaluated, condition merged, tuples compared.
 
 use std::{fs, io, process};
 use std::io::Write;

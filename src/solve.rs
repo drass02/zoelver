@@ -2,13 +2,18 @@
 
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
 use crate::Mode;
-use crate::query::{query, QueryReturn, ValTuple};
+use crate::query::{query, eval_inference, QueryReturn, ValTuple};
 
 #[derive(Clone)]
 struct Action {
     term: Term,
     val_tuples: Vec<ValTuple>,
     assertions: Vec<Assertion>,
+}
+impl Action {
+    fn new(term: Term, val_tuples: Vec<ValTuple>, assertions:Vec<Assertion>) -> Self {
+        Self { term, val_tuples, assertions }
+    }
 }
 #[derive(Clone)]
 struct SolveNode {
@@ -21,20 +26,24 @@ struct SolveNode {
 }
 impl SolveNode {
     fn new(id: usize, parent: usize, cost: u32, history: Term, facts: FunctionList) -> Self {
-        Self {
-            id,
-            parent,
-            cost,
-            history,
-            facts,
-            valid_actions: vec![],
-        }
+        Self { id, parent, cost, history, facts, valid_actions: vec![] }
     }
     fn is_empty(&self) -> bool {
         self.valid_actions.is_empty()
     }
-    fn eval(&mut self, _factbase: &FactBase) {
-        todo!("Evaluate potential actions to generate allowed asserts on node");
+    fn eval(&mut self, factbase: &FactBase, mode: &mut Mode) -> Result<(), String>{
+        for function in &factbase.actions.list {
+            let qr = eval_inference(function, function, factbase, mode)?;
+            if qr.status {
+                // todo eliminate clones -- maybe just point to the action in the factbase.
+                let action = Action::new(
+                                function.term.clone(),
+                             qr.values,
+                            function.assertions.clone());
+                self.valid_actions.push(action);
+            }
+        }
+        Ok(())
     }
     /// apply_asserts(): applies required assertions and returns a new node holding the new state
     fn apply_asserts(&self, val_tuple: &ValTuple, valid_action: &Action) -> SolveNode {
@@ -92,46 +101,45 @@ pub(crate) struct SolveReturn {
     pub(crate) history: Vec<Term>
 }
 
-/// solve: solve for supplied goal using fact base
+/// solve: solve for <goal> using factbase
 pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
 
-    let mut fbase = factbase.clone();
-    // let mut solve_mode = mode.solve();
-
+    let mut fbase = factbase.clone();   // todo eliminate clone()
     let mut new_nodes:Vec<SolveNode> = vec![];
     let mut used_nodes:Vec<SolveNode> = vec![];
+    let mut solve_iterations = 0;
 
+    // set up the initial node
     let mut node = SolveNode::new(0, 0, 0, Term::blank(), fbase.facts.clone());
-    node.eval(&fbase);
-    new_nodes.push(node);
-
-    let mut node = new_nodes.pop().unwrap();
+    node.eval(&fbase, mode)?;
+    let mut qr = query(goal, &fbase, mode)?;
 
     // loop until we find a solution or something breaks ...
-    let mut solve_iterations = 0;
-    loop {
-        // poke the current node and test if it worked ...
+    while !qr.status {
+
+        // otherwise, poke the current node and test if it worked ...
         if let Some(mut new_node) = node.poke() {
             new_node.id = new_nodes.len();
             new_nodes.push(new_node);
             fbase.facts = node.facts.clone(); // todo eliminate clone()
-            let qr = query(goal, &factbase, mode)?;
-            if qr.status {
-                break;
-            }
+            qr = query(goal, &fbase, mode)?;
+
         } else if new_nodes.len() == 0 {
             return Err(format!("I tried everything and nothing worked. I give up ..."));
+
         } else {
             used_nodes.push(node.clone()); // todo eliminate clone()
             let mut node = new_nodes.pop().unwrap();
-            node.eval(&fbase)
+            node.eval(&fbase, mode)?
         }
 
+        // go again
         solve_iterations += 1;
-        if solve_iterations < mode.max_solve_iterations {
+        if solve_iterations > mode.max_solve_iterations {
             return Err(format!("Max solve iterations exceeded."));
         }
     }
+
     let sr = SolveReturn {
         qr: QueryReturn { status: false, values: vec![] },
         history: node.get_history(&used_nodes)

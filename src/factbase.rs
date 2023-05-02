@@ -5,7 +5,6 @@ use std::fmt::{Formatter};
 use symbol::Symbol;
 use crate::Mode;
 
-
 /// Argument
 #[derive(PartialEq, Eq, Debug, Clone, Copy)]
 pub struct Argument {
