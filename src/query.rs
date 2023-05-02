@@ -7,20 +7,19 @@ use crate::factbase::{Argument, Condition, FactBase, Function, Term};
 use crate::Mode;
 
 
-type ValTuple = Vec<Symbol>;
-type QueryValues = Vec<ValTuple>;
+pub(crate) type ValTuple = Vec<Symbol>;
 pub(crate) type QueryResult = Result<QueryReturn, String>;
 
 #[derive(PartialEq)]
 pub struct QueryReturn {
     pub(crate) status: bool,
-    values: QueryValues
+    pub(crate) values: Vec<ValTuple>
 }
 impl QueryReturn {
     pub fn new() -> QueryReturn {
         Self { status: false, values: vec![] }
     }
-    pub fn to_data(&self) -> String {
+    pub fn to_string(&self) -> String {
         let mut s = format!("{}:", self.status);
         for tuple in &self.values {
             for val in tuple.iter().take(1) {
@@ -33,7 +32,7 @@ impl QueryReturn {
         }
         s
     }
-    pub fn from_data(&self, data: &str) -> QueryReturn {
+    pub fn from(data: &str) -> QueryReturn {
         let mut qr:QueryReturn = QueryReturn::new();
         let items: Vec<&str> = data.split_terminator(":").collect();
         for item in items.iter().take(1) {
@@ -127,7 +126,6 @@ fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mod
     let mut inference_return:QueryReturn = QueryReturn { status: true, values: vec![] };
     let mut mode_facts_only = Mode {
         query_inferences: false,
-        query_actions: false,
         ..*mode
     };
 
@@ -141,7 +139,7 @@ fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mod
 
         if cx > 0 {
             let op = if !condition.is_negation() && !prior_is_negation { MergeOp::JOIN } else { MergeOp::DIFF };
-            inference_return = merge_returns(inference_return, condition_return, &condition.merge_map, op);
+            inference_return = merge_results(inference_return, condition_return, &condition.merge_map, op);
             // if condition.is_negation() {
             //     inference_return.status = !inference_return.status;
             // }
@@ -164,9 +162,9 @@ enum MergeOp {
 }
 
 #[inline]
-/// merge_returns: <inf_return> carries the results for the whole inference so far. <cond_return> has the most recent
+/// merge_results: <inf_return> carries the results for the whole inference so far. <cond_return> has the most recent
 /// results to be merged. The function returns the merged results through either a Join or Diff operation.
-fn merge_returns(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp) -> QueryReturn {
+fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp) -> QueryReturn {
 
     let mut new_return: QueryReturn = QueryReturn { status: false, values: vec![] };
     let mut all_tuples_matched:bool;
@@ -262,8 +260,8 @@ fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &Q
 
 
 #[inline]
-/// dedup: remove duplicates from QueryValues in place. Sorts as a side-effect.
-fn dedup(values: &mut QueryValues) {
+/// dedup: remove duplicates from Vec<ValTuple> in place. Sorts as a side-effect.
+fn dedup(values: &mut Vec<ValTuple>) {
     values.sort();
     values.dedup();
 }

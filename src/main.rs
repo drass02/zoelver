@@ -1,29 +1,32 @@
 // Zoelver main
-// todo test query module ...
-// todo read command line argument and suppress all output except results. -i <script> -l <file> -v -$ <goal> -? <goal> -s
-// todo expand invariant inferences
-// todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
 // todo write solve ... think about how solve strategies can be selected on the fly, maybe try on e after another.
+// todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
 // todo test with gripper problem in iCloud/slowver/image
-// todo make sure syntax command it accurate
 // todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
+// todo prevent literals in facts and assertions
 // todo Optimizations:
+//      -- manage memory allocation for nodes. Do it in minimum blocks.
 //      -- dedup wen dups are created rather than all the time.
-//      -- solve mode never passes literals to conditions so there is no need for map_goal_values_to
+//      -- expand inferences - does it have to be only invariants?
+//      -- solve mode never passes literals to conditions so there is no need for map_goal_values_to. remove it in solve_mode.
 //      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
-//      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ?
-//      -- use capacity when allocating vecs to save on allocations.
-//      -- use Symbol for arguments in facts, rather that is_literal.
-//      -- for IW, determine novel based on new facts only
 //      -- recompute inferences and actions for new facts only
-//      -- remove duplicates from query results is expensive ... do it only when necessary ...
+//      -- use capacity when allocating vecs to save on allocations.
 //      -- hash tables for factbase lookup
 //      -- hash joins
+//      -- for IW, determine novel based on new facts only
 //      -- multi-threading solve strategies
 //      -- Early exit from inferences if affirmative condition with arguments required for the function is false
 //      -- Early exit from inference if there are no affirmative values for negated conditions
 //      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
+//      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ? for queries only, so not important.
+//      -- use Symbol for arguments in facts to avoid using 'is_literal'.
 
+// todo enable profiling:
+//      -- write BFS solver,
+//      -- read command line argument: -l<file> -v -$<goal> -st[ats], executes every -cmd and exits.
+//      -- implement a command to measure the elapsed time for a solve query and various stats:
+//              solve nodes created, inferences evaluated, condition merged, tuples compared.
 
 use std::{fs, io, process};
 use std::io::Write;
@@ -32,11 +35,13 @@ use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, QR, Assert};
 use crate::parse::{parse_string_to_factbase, parse_function};
 use crate::query::{query, QueryResult, QueryReturn};
+use crate::solve::{solve};
 
 
 mod factbase;
 mod parse;
 mod query;
+mod solve;
 
 const NAME: &str = "Zoelver";
 const VERSION: &str = "v0.1";
@@ -53,12 +58,11 @@ pub struct Mode {
     // log: u32
     query_facts: bool,          // include facts in query searches
     query_inferences: bool,     // include inferences in query searches
-    query_actions: bool,        // include actions in query searches
     query_level: u32,           // current query level
     deepest_query: u32,         // deepest query executed
     max_query_level: u32,       // maximum allowed query depth
-    _max_solve_iterations: u32,  // maximum number of solver iterations
-
+    max_solve_iterations: u32,  // maximum number of solver iterations
+    // solve: bool,
 }
 impl Mode {
     fn new() -> Self {
@@ -66,13 +70,20 @@ impl Mode {
             verbose: false,
             query_facts: true,
             query_inferences: true,
-            query_actions: true,
             query_level: 0,
             deepest_query: 0,
             max_query_level: MAX_QUERY_LEVEL,
-            _max_solve_iterations: MAX_SOLVE_ITERATIONS,
+            max_solve_iterations: MAX_SOLVE_ITERATIONS,
+            // solve: false,
         }
     }
+    // fn solve(&self) -> Self {
+    //     let solve_mode = Mode {
+    //         solve: true,
+    //         ..*self
+    //     };
+    //     solve_mode
+    // }
 }
 
 
@@ -128,9 +139,9 @@ fn dump_cmd(factbase_ref: &FactBase) {
     }
 }
 
-/// input_cmd: read command input from script file path, or "script" by default.
+/// input_cmd: read command input from test_query_script.txt file path, or "script.txt" by default.
 fn input_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode, last: &mut QueryReturn) -> Result<(), String> {
-    let contents = read_file_arg(user_cmd, "script")?;
+    let contents = read_file_arg(user_cmd, "script.txt")?;
     for (n, line) in contents.split("\n").enumerate() {
         if mode.verbose {
             println!("{}: {}", n+1, line);
@@ -176,6 +187,9 @@ fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Qu
         return Err(format!("Expecting <term>."))
     }
     let goal = parse_function(function)?;
+    if goal.is_inference() {
+        return Err(format!("Query target must be a <term>."))
+    }
     let qr = query(&goal, factbase_ref, mode)?;
     if mode.verbose {
         print!("{} = {}", goal, qr);
@@ -186,16 +200,36 @@ fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Qu
 }
 
 
-/// result_cmd: display the last query result in 'data' form
+/// solve_cmd: solve for term
+fn solve_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryResult {
+    let function: String = user_cmd.split_whitespace().collect();
+    if function.len() == 0 {
+        return Err(format!("Expecting <term>."))
+    }
+    let goal = parse_function(function)?;
+    if goal.is_inference() {
+        return Err(format!("Query target must be a <term>."))
+    }
+    let sr = solve(&goal, factbase, mode)?;
+    print!("{} = {}", goal, sr.qr);
+    println!("Solution:");
+    for term in sr.history {
+        println!("{}", term);
+    }
+    Ok(sr.qr)
+}
+
+/// result_cmd: display the last query result in string form
+/// "status:arg,arg,arg:arg,arg,arg: ...
 fn result_cmd(qr: &QueryReturn) {
-    println!("{}", qr.to_data());
+    println!("{}", qr.to_string());
 }
 
 
-/// assert_cmd: assert the expected last query result in 'data' form
+/// assert_cmd: assert the expected result for last query in string form
 fn assert_cmd(user_cmd: &str, last: &QueryReturn) -> Result <(), String> {
     let input = user_cmd.trim();
-    let data = last.from_data(input);
+    let data = QueryReturn::from(input);
     if data != *last {
         Err(format!("Assert failed: \n{} != \n{}", data, last))
     } else {
@@ -208,23 +242,23 @@ fn assert_cmd(user_cmd: &str, last: &QueryReturn) -> Result <(), String> {
 fn syntax_cmd() {
 
     let s =
-        "Zoelver Factbase Syntax
-         ------------------------------------------------------------------------
-         <string>         -- alphanumeric characters and '_'
-         <variable>       -- <string> (e.g. 'var')
-         <literal>        -- '='<string> (e.g., '=foo')
-         <arg>            -- <literal> | <variable>
-         <term>           -- <string>(<arg>, <arg>, ... )
-         <condition>      -- <term>, <term>, ...
-         <fact>           -- <term>
-         <inference>      -- <term>: <condition>
-         <assertion>      -- <term> | !<term>, ...
-         <action>         -- <term>: <condition> > <assertion>
-         <function>       -- <fact> | <inference> | <action>
-         <factbase>       -- <function>, <function>, ...
-         #                -- comment line
-         ------------------------------------------------------------------------
-         Note: <literal> may only be used in <arg> within a <condition>";
+"Zoelver Factbase Syntax
+ -----------------------------------------------------
+ <string>         -- alphanumeric characters and '_'
+ <variable>       -- <string> (e.g. 'var')
+ <literal>        -- '='<string> (e.g., '=foo')
+ <arg>            -- <literal> | <variable>
+ <term>           -- <string>(<arg>, <arg>, ... )
+ <condition>      -- <term>, <term>, ...
+ <fact>           -- <term>
+ <inference>      -- <term>: <condition>
+ <assertion>      -- <term> | !<term>, ...
+ <action>         -- <term>: <condition> > <assertion>
+ <function>       -- <fact> | <inference> | <action>
+ <factbase>       -- <function>, <function>, ...
+ #                -- comment line
+ -----------------------------------------------------
+ Note: <literal> may only be used in <condition>";
 
     println!("{}", s);
 }
@@ -258,7 +292,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "dump",    desc: "d[ump]        ", func: Display(dump_cmd),  help: "Dump the function base for debugging", },
         Cmd { name: "input",   desc: "i[nput] <file>", func: Input(input_cmd),   help: "Input commands from <file>", },
         Cmd { name: "?",       desc: "?[uery] <term>", func: Query(query_cmd),   help: "Query a <term>", },
-        Cmd { name: "$olve",   desc: "$[olve] <term>", func: Basic(no_cmd),      help: "Solve for <term>", },
+        Cmd { name: "$olve",   desc: "$[olve] <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
         Cmd { name: "assert",  desc: "a[ssert]<data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
         Cmd { name: "result",  desc: "r[esult]      ", func: QR(result_cmd),     help: "Display the last query result <data>", },
         Cmd { name: "stats",   desc: "st[ats]       ", func: Basic(no_cmd),      help: "display solve statistics", },
@@ -297,11 +331,11 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
     fn format_help(cmd_table: Vec<Cmd>) -> String {
         let mut help_string = String::new();
         write!(help_string, "{} Help\n", NAME).unwrap();
-        write!(help_string, "-----------------------------------------------------\n").unwrap();
+        write!(help_string, "------------------------------------------------------\n").unwrap();
         for com in cmd_table {
             write!(help_string, "{} - {}\n", com.desc, com.help).unwrap();
         }
-        write!(help_string, "-----------------------------------------------------").unwrap();
+        write!(help_string, "------------------------------------------------------").unwrap();
         help_string
     }
 

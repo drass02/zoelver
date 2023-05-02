@@ -54,16 +54,6 @@ pub(crate) fn parse_function(line: String) -> Result<Function, String> {
         return Err(format!("Negated function \"{}\"is invalid", function.term));
     }
 
-    // literals not allowed in facts.
-    // fixme not allowing literals in facts here is preventing literals in queries. Not good! Need a different solution.
-    // if function.is_fact() {
-    //     for arg in &function.term.arguments {
-    //         if arg.is_literal() {
-    //             return Err(format!("Literal argument is invalid in fact \"{}\" ", function.term));
-    //         }
-    //     }
-    // }
-
     // literals not allowed in assertions
     if function.is_action() {
         for assert in &function.assertions {

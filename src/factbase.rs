@@ -30,20 +30,30 @@ impl fmt::Display for Argument {
 }
 
 /// Term
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Term {
     pub(crate) name: Symbol,
     is_negation: bool,
     pub(crate) arguments: Vec<Argument>,
 }
+impl PartialEq for Term {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.arguments.len() == other.arguments.len()
+    }
+}
+
 impl Term {
     #[inline]
     pub(crate) fn new(name: Symbol, is_negation: bool, arguments: Vec<Argument>) -> Term {
         Self { name, is_negation, arguments }
     }
     #[inline]
+    pub(crate) fn blank() -> Term {Self {name: "".into(), is_negation: false, arguments: vec![]}}
+    #[inline]
     pub(crate) fn is_negation(&self) -> bool {self.is_negation}
 }
+
 impl fmt::Display for Term {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         if self.is_negation {
@@ -61,7 +71,7 @@ impl fmt::Display for Term {
 }
 
 /// Condition
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Condition {
     pub(crate) term: Term,
     // todo flag if args in function and condition is the same. no need for binding from values.
@@ -82,7 +92,7 @@ impl Condition {
 }
 
 /// Assertion
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Assertion {
     pub(crate) term: Term,
     pub(crate) to_arg_map: Vec<Option<usize>>
@@ -95,10 +105,17 @@ impl Assertion {
 }
 
 /// Function
+#[derive(Clone)]
 pub struct Function {
     pub(crate) term: Term,
     pub(crate) conditions: Vec<Condition>,
     pub(crate) assertions: Vec<Assertion>
+}
+impl PartialEq for Function {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.term.name == other.term.name && self.term.arguments.len() == other.term.arguments.len()
+    }
 }
 impl Function {
     #[inline]
@@ -263,14 +280,9 @@ impl fmt::Display for Function {
         write!(f, "")
     }
 }
-impl PartialEq for Function {
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
-        self.term.name == other.term.name && self.term.arguments.len() == other.term.arguments.len()
-    }
-}
 
 /// FunctionList
+#[derive(Clone)]
 pub struct FunctionList {
     pub(crate) list: Vec<Function>
 }
@@ -292,6 +304,7 @@ impl fmt::Display for FunctionList {
 }
 
 /// FactBase
+#[derive(Clone)]
 pub struct FactBase {
     pub(crate) facts: FunctionList,
     pub(crate) inferences: FunctionList,
@@ -319,13 +332,13 @@ impl FactBase {
                 }
             }
         }
-        if mode.query_actions {
-            for function in &self.actions.list {
-                if function == other {
-                    list.push(function);
-                }
-            }
-        }
+        // if mode.query_actions {
+        //     for function in &self.actions.list {
+        //         if function == other {
+        //             list.push(function);
+        //         }
+        //     }
+        // }
         list
     }
 }

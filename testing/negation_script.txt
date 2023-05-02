@@ -1,5 +1,6 @@
+# negation.txt -- exercise negations in the query engine
+
 l testing/negation_fact_base.txt
-s
 ?person(=emei)
 assert true:emei:
 ?!person(=emei)
