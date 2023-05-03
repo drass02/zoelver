@@ -1,2 +1,5 @@
 # script
-input testing/test_query_script.txt
+#input testing/test_query_script.txt
+l
+v
+$goal(x)

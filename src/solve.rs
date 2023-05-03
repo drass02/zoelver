@@ -1,5 +1,8 @@
 // solve.rs
 
+use std::collections::VecDeque;
+use std::fmt;
+use std::fmt::Formatter;
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
 use crate::Mode;
 use crate::query::{query, eval_inference, QueryReturn, ValTuple};
@@ -20,12 +23,19 @@ struct SolveNode {
     id: usize,
     parent: usize,
     cost: u32,
-    history: Term,
+    history: (Term, ValTuple),
     facts: FunctionList,
     valid_actions: Vec<Action>,
 }
+impl fmt::Display for SolveNode {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let args = self.history.1.iter().map(|v| Argument::new(*v, false)).collect();
+        let action = Term::new(self.history.0.name,false, args);
+        write!(f, "Node[{}]: parent[{}], action: {}", self.id, self.parent, action)
+    }
+}
 impl SolveNode {
-    fn new(id: usize, parent: usize, cost: u32, history: Term, facts: FunctionList) -> Self {
+    fn new(id: usize, parent: usize, cost: u32, history: (Term, ValTuple), facts: FunctionList) -> Self {
         Self { id, parent, cost, history, facts, valid_actions: vec![] }
     }
     fn is_empty(&self) -> bool {
@@ -36,9 +46,7 @@ impl SolveNode {
             let qr = eval_inference(function, function, factbase, mode)?;
             if qr.status {
                 // todo eliminate clones -- maybe just point to the action in the factbase.
-                let action = Action::new(
-                                function.term.clone(),
-                             qr.values,
+                let action = Action::new(function.term.clone(), qr.values,
                             function.assertions.clone());
                 self.valid_actions.push(action);
             }
@@ -46,51 +54,57 @@ impl SolveNode {
         Ok(())
     }
     /// apply_asserts(): applies required assertions and returns a new node holding the new state
-    fn apply_asserts(&self, val_tuple: &ValTuple, valid_action: &Action) -> SolveNode {
-        let mut new_node = SolveNode::new(0,
-                                          self.id,
-                                          self.cost,
-                                          valid_action.term.clone(),
-                                          self.facts.clone());
-        for assertion in &valid_action.assertions {
-            let mut args = Vec::with_capacity(val_tuple.len());
-            for val in val_tuple {
-                args.push(Argument::new(*val, false));
+    fn apply_asserts(&self, val_tuple: &ValTuple, action: &Action) -> Result<SolveNode,String> {
+        let mut new_facts = self.facts.clone(); // todo add a couple of entries prevent reallocs?
+        // print!("Assert[");
+        for assertion in &action.assertions {
+            if assertion.term.arguments.len() > assertion.to_arg_map.len() {
+                return Err(format!("Arguments len[{}] mistmatch to to_arg_map len[{}] in applying {}",
+                            val_tuple.len(), assertion.to_arg_map.len(), action.term))
             }
-            let func = Function::new(Term::new(assertion.term.name, assertion.term.is_negation(), args));
+            let args = assertion.term.arguments.iter().enumerate()
+                .map(|(ix, _val)|
+                    Argument::new(val_tuple[if let Some(x) = assertion.to_arg_map[ix] { x } else { ix }],
+                        false)).collect();
+            let func = Function::new(Term::new(assertion.term.name,
+                                               assertion.term.is_negation(), args));
             if func.term.is_negation() {
-                new_node.facts.list.retain(|f| *f != func);
+                // print!("{}, ", func.term);
+                new_facts.list.retain(|f| *f != func);  // todo how does this work with alloc size.
             } else {
-                new_node.facts.list.push(func);
+                // print!("{}, ", func.term);
+                new_facts.list.push(func);
             }
         }
-        new_node
+        Ok(SolveNode::new(0, self.id, self.cost, (action.term.clone(), val_tuple.clone()), new_facts))
     }
     /// node.poke: apply the next valid action to node; returns the action taken and a new node holding the changed state
-    fn poke(&mut self) -> Option<SolveNode> {
-        if self.is_empty() {
-            None
-        } else if let Some(val_tuple) = self.valid_actions[0].val_tuples.pop() {
-            Some(self.apply_asserts(&val_tuple, &self.valid_actions[0]))
-        } else if let Some(_) = self.valid_actions.pop() {
-            if let Some(val_tuple) = self.valid_actions[0].val_tuples.pop() {
-                Some(self.apply_asserts(&val_tuple, &self.valid_actions[0]))
-            } else {
-                None
-            }
-        } else {
-            None
+    fn poke(&mut self, mode: &Mode) -> Result<Option<SolveNode>, String> {
+        if mode.verbose {
+            print!("Poke [{}] -> ", self.id);
         }
+        if self.is_empty() {
+            return Ok(None)
+        } else if let Some(val_tuple) = self.valid_actions[0].val_tuples.pop() {
+            return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[0])?))
+        } else if let Some(_v) = self.valid_actions.pop() {
+            if let Some(_v) = self.valid_actions.get(0) {
+                if let Some(val_tuple) = self.valid_actions[0].val_tuples.pop() {
+                    return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[0])?))
+                }
+            }
+        }
+        Ok(None)
     }
     /// get_history: return the history of the node
     fn get_history(&self, node_list: &Vec<SolveNode>) -> Vec<Term> {
         if self.id == 0 {
-            vec![self.history.clone()]
+            vec![]
         } else {
             let mut history = node_list[self.parent].get_history(&node_list);
-            history.push(self.history.clone()); // todo eliminate clone()
+            history.push(Term::new(self.history.0.name, false,
+                               self.history.1.iter().map(|s| Argument::new(*s,false)).collect()));
             history
-
         }
     }
 }
@@ -103,46 +117,40 @@ pub(crate) struct SolveReturn {
 
 /// solve: solve for <goal> using factbase
 pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
-
+    let mut quiet = Mode { verbose: false, ..*mode };
     let mut fbase = factbase.clone();   // todo eliminate clone()
-    let mut new_nodes:Vec<SolveNode> = vec![];
-    let mut used_nodes:Vec<SolveNode> = vec![];
+    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
+    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
     let mut solve_iterations = 0;
+    let mut node = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone());
+    node.eval(&fbase, &mut quiet)?;
 
-    // set up the initial node
-    let mut node = SolveNode::new(0, 0, 0, Term::blank(), fbase.facts.clone());
-    node.eval(&fbase, mode)?;
-    let mut qr = query(goal, &fbase, mode)?;
-
-    // loop until we find a solution or something breaks ...
+    let mut qr = query(goal, &fbase, &mut quiet)?;
     while !qr.status {
-
-        // otherwise, poke the current node and test if it worked ...
-        if let Some(mut new_node) = node.poke() {
-            new_node.id = new_nodes.len();
-            new_nodes.push(new_node);
-            fbase.facts = node.facts.clone(); // todo eliminate clone()
-            qr = query(goal, &fbase, mode)?;
-
-        } else if new_nodes.len() == 0 {
+        if let Some(mut new_node) = node.poke(&mode)? {
+            new_node.id = used_nodes.len() + new_nodes.len() + 1;
+            if mode.verbose {
+                println!("Create {}", new_node);
+            }
+            new_nodes.push_back(new_node);
+            fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
+            qr = query(goal, &fbase, &mut quiet)?;
+        } else if new_nodes.is_empty() {
             return Err(format!("I tried everything and nothing worked. I give up ..."));
-
         } else {
             used_nodes.push(node.clone()); // todo eliminate clone()
-            let mut node = new_nodes.pop().unwrap();
-            node.eval(&fbase, mode)?
+            node = new_nodes.pop_front().unwrap();
+            if mode.verbose {
+                println!("Select Node[{}]", node.id);
+            }
+            fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
+            node.eval(&fbase, &mut quiet)?;
         }
-
-        // go again
         solve_iterations += 1;
         if solve_iterations > mode.max_solve_iterations {
             return Err(format!("Max solve iterations exceeded."));
         }
     }
-
-    let sr = SolveReturn {
-        qr: QueryReturn { status: false, values: vec![] },
-        history: node.get_history(&used_nodes)
-    };
+    let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
     Ok(sr)
 }

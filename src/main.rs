@@ -49,7 +49,7 @@ const VERSION: &str = "v0.1";
 const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
-const MAX_SOLVE_ITERATIONS: u32 = 0;
+const MAX_SOLVE_ITERATIONS: u32 = 50;
 
 #[derive(Clone)]
 /// Mode: global settings
@@ -293,7 +293,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "dump",    desc: "d[ump]        ", func: Display(dump_cmd),  help: "Dump the function base for debugging", },
         Cmd { name: "input",   desc: "i[nput] <file>", func: Input(input_cmd),   help: "Input commands from <file>", },
         Cmd { name: "?",       desc: "?[uery] <term>", func: Query(query_cmd),   help: "Query a <term>", },
-        Cmd { name: "$olve",   desc: "$[olve] <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
+        Cmd { name: "$",       desc: "$[olve] <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
         Cmd { name: "assert",  desc: "a[ssert]<data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
         Cmd { name: "result",  desc: "r[esult]      ", func: QR(result_cmd),     help: "Display the last query result <data>", },
         Cmd { name: "stats",   desc: "st[ats]       ", func: Basic(no_cmd),      help: "display solve statistics", },
