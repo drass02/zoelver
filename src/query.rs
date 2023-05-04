@@ -6,7 +6,6 @@ use symbol::Symbol;
 use crate::factbase::{Argument, Condition, FactBase, Function, Term};
 use crate::Mode;
 
-
 pub(crate) type ValTuple = Vec<Symbol>;
 pub(crate) type QueryResult = Result<QueryReturn, String>;
 

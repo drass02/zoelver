@@ -63,16 +63,17 @@ impl SolveNode {
             }
             // format the fact as a function
             let args = assertion.term.arguments.iter().enumerate()
-                .map(|(ix, _val)| Argument::new(
-                    val_tuple[if let Some(x) = assertion.to_arg_map[ix] { x } else { ix }],
-                    false))
+                .map(|(ix, val)|
+                    if let Some(x) = assertion.to_arg_map[ix] { Argument::new(val_tuple[x],false) } else { *val })
                 .collect();
             let func = Function::new(Term::new(assertion.term.name,
                                                assertion.term.is_negation(), args));
             // apply it
-            if func.term.is_negation() {
+            if func.term.is_negation() { //fixme: .retain() is not working due to partialeq on Function.
+                // println!("Assert {}: ", &func);
                 new_facts.list.retain(|f| *f != func);  // todo how does this work with alloc size.
             } else {
+                // println!("Assert {}: ", &func);
                 new_facts.list.push(func);
             }
         }
@@ -134,9 +135,15 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
             if mode.verbose {
                 println!("Create {}", new_node);
             }
-            new_nodes.push_back(new_node);
-            fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
+            // check if created node is a solution
+            fbase.facts.list = new_node.facts.list.clone(); // todo eliminate clone
             qr = query(goal, &fbase, &mut quiet)?;
+            if qr.status {
+                used_nodes.push(node.clone());
+                node = new_node;
+                break
+            }
+            new_nodes.push_back(new_node);
         } else if new_nodes.is_empty() {
             return Err(format!("I tried everything and nothing worked. I give up ..."));
         } else {
@@ -144,24 +151,12 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
             node = new_nodes.pop_front().unwrap();
             if mode.verbose {
                 println!("\nSelect Node[{}]", node.id);
+                // print!("{}", node.facts);
             }
+            // check if selected node is a solution
             fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
+            // qr = query(goal, &fbase, &mut quiet)?;
             node.eval(&fbase, &mut quiet)?;
-
-            // for f in &node.facts.list {
-            //     print!("{}, ", f);
-            // }
-            // // println!();
-            // for action in &node.valid_actions {
-            //     print!("action: {}(", action.term);
-            //     for valt in &action.val_tuples {
-            //         for val in valt {
-            //             print!("{}, ", val);
-            //         }
-            //         print!("|");
-            //     }
-            //     println!(")")
-            // }
         }
         solve_iterations += 1;
         if solve_iterations > mode.max_solve_iterations {

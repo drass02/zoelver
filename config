@@ -5,14 +5,15 @@ corridor(from, to): corridor(to, from)
 locked(from, to): locked(to, from)
 risky(from, to): risky(to, from)
 lockcolor(from, to, color): lockcolor(to, from, color)
-move(from, to): heroat(from), corridor(from, to), !locked(from, to)
+can_move(from, to): heroat(from), corridor(from, to), !locked(from, to)
 
 # Allowed Actions
 unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
-pickup(room, key): heroat(room), keyat(key, room), arm(free) > !keyat(key, room), !arm(free), holding(key)
-safemove(from, to): move(from, to), !risky(from, to) > !heroat(from), heroat(to)
-#riskymove(from, to): move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)
-#drop(room, key): holding(key), heroat(room) > keyat(key, room), arm(free), !holding(key)
+pickup(room, key): heroat(room), keyat(key, room) > !keyat(key, room), !arm(free), holding(key)
+#pickup(room, key): heroat(room), keyat(key, room), arm(free) > !keyat(key, room), !arm(free), holding(key)
+move(from, to): can_move(from, to), !risky(from, to) > !heroat(from), heroat(to)
+#riskymove(from, to): can_move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)
+drop(room, key): holding(key), heroat(room) > keyat(key, room), arm(free), !holding(key)
 #clean(room): messy(room) > !messy(room)
 
 # Maze Definition
@@ -34,8 +35,8 @@ corridor(c4, d4)
 #keycolor(key2, yellow)
 keyat(key3, d2)
 keycolor(key3, rainbow)
-#keyat(key4, d4)
-#keycolor(key4, purple)
+keyat(key4, d4)
+keycolor(key4, purple)
 
 locked(c2, c1)
 lockcolor(c2, c1, rainbow)
@@ -51,8 +52,8 @@ lockcolor(c2, c1, rainbow)
 #locked(c4, d4)
 #lockcolor(c4, d4, yellow)
 
-#locked(c2, d2)
-#lockcolor(c2, d2, purple)
+locked(c2, d2)
+lockcolor(c2, d2, purple)
 
 # Starting state
 heroat(a2)

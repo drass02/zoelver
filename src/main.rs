@@ -1,6 +1,7 @@
 // Zoelver main
-// todo write solve 1st pass ...
-// todo test for the end of the search only after a node is selecetd, not when first created.
+// todo select whether the goal query should be tested on node creation or selection.
+// todo implement a mechanism to test actions in a test harness.
+// todo write IW
 // todo enable profiling:
 //      -- write BFS solver,
 //      -- read command line argument: -l<file> -v -$<goal> -st[ats], executes every -cmd and exits.
@@ -50,7 +51,7 @@ const VERSION: &str = "v0.1";
 const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
-const MAX_SOLVE_ITERATIONS: u32 = 2000;
+const MAX_SOLVE_ITERATIONS: u32 = 700_000;
 
 #[derive(Clone)]
 /// Mode: global settings
