@@ -4,68 +4,68 @@ l testing/negation_fact_base.txt
 ?person(=emei)
 assert true:emei:
 ?!person(=emei)
-ass false:emei:
+assert false:emei:
 ?person(=e)
-as false:
+assert false:
 ?!person(=e)
-as true:
+assert true:
 ?person(x)
-as true:emei:roberto:zoey:steven:
+assert true:emei:roberto:zoey:steven:
 ?!person(x)
-as false:emei:roberto:zoey:steven:
+assert false:emei:roberto:zoey:steven:
 ?being(=emei)
-as true:emei:
+assert true:emei:
 ?!being(=emei)
-as false:emei:
+assert false:emei:
 ?being(=e)
-as false:
+assert false:
 ?!being(=e)
-as true:
+assert true:
 ?being(x)
-as true:emei:roberto:zoey:steven:
+assert true:emei:roberto:zoey:steven:
 ?!being(x)
-as false:emei:roberto:zoey:steven:
+assert false:emei:roberto:zoey:steven:
 ?not_being(=emei)
-ass false:emei:
+assert false:emei:
 ?!not_being(=emei)
-ass true:emei:
+assert true:emei:
 ?not_being(=e)
-ass true:
+assert true:
 ?!not_being(=d)
-ass false:
+assert false:
 ?not_being(x)
-ass false:emei:roberto:zoey:steven:
+assert false:emei:roberto:zoey:steven:
 ?!not_being(x)
-ass true:emei:roberto:zoey:steven
+assert true:emei:roberto:zoey:steven:
 ?youth(=zoey)
-ass true:zoey:
+assert true:zoey:
 ?!youth(=zoey)
-ass false:zoey:
+assert false:zoey:
 ?youth(=e)
-ass false:
+assert false:
 ?!youth(=e)
-ass true:
+assert true:
 ?youth(x)
-ass true:zoey:steven:
+assert true:zoey:steven:
 ?!youth(x)
-ass false:zoey:steven:
+assert false:zoey:steven:
 ?old(=roberto)
-ass true:roberto:
+assert true:roberto:
 ?!old(=roberto)
-ass false:roberto:
+assert false:roberto:
 ?old(=e)
-ass false:
+assert false:
 ?!old(=e)
-ass true:
+assert true:
 ?old(x)
-ass true:emei:roberto:
+assert true:emei:roberto:
 ?!old(x)
-ass false:emei:roberto:
+assert false:emei:roberto:
 ?sick(x)
-ass false:
+assert false:
 ?!sick(x)
-ass true:
+assert true:
 ?healthy(x)
-ass true:emei:roberto:zoey:steven:
+assert true:emei:roberto:zoey:steven:
 ?pickup(x,y)
-ass true:b1,key1:
+assert true:b1,key1:

@@ -156,6 +156,7 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &Fa
 /// MergeOp
 /// Join - reject tuples where any value in common do not match. Otherwise, include values not in common in combined tuple.
 /// Diff - include all tuples in the inference result and reject tuples in the condition where all values in common match.
+#[derive(Debug)]
 enum MergeOp {
     JOIN,
     DIFF,
@@ -174,12 +175,12 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
     for i_tuple in inf_return.values {
         all_tuples_matched = true;
         for c_tuple in &cond_return.values {
-            let mut join_tuple = i_tuple.clone();
+            let mut join_tuple = i_tuple.clone(); // todo eliminate clone?
             all_args_matched = true;
             for (vx, &value) in c_tuple.iter().enumerate() {
                 match map[vx] {
-                    Some(x) => if value != i_tuple[x] { all_args_matched = false; break },
-                    None =>    if let MergeOp::JOIN = op { join_tuple.push(value) }
+                    Some(x) => {if value != i_tuple[x] { all_args_matched = false; break }},
+                    None =>          {if let MergeOp::JOIN = op { join_tuple.push(value) }}
                 }
             }
             match op {

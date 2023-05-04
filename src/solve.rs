@@ -56,41 +56,43 @@ impl SolveNode {
     /// apply_asserts(): applies required assertions and returns a new node holding the new state
     fn apply_asserts(&self, val_tuple: &ValTuple, action: &Action) -> Result<SolveNode,String> {
         let mut new_facts = self.facts.clone(); // todo add a couple of entries prevent reallocs?
-        // print!("Assert[");
         for assertion in &action.assertions {
             if assertion.term.arguments.len() > assertion.to_arg_map.len() {
                 return Err(format!("Arguments len[{}] mistmatch to to_arg_map len[{}] in applying {}",
                             val_tuple.len(), assertion.to_arg_map.len(), action.term))
             }
+            // format the fact as a function
             let args = assertion.term.arguments.iter().enumerate()
-                .map(|(ix, _val)|
-                    Argument::new(val_tuple[if let Some(x) = assertion.to_arg_map[ix] { x } else { ix }],
-                        false)).collect();
+                .map(|(ix, _val)| Argument::new(
+                    val_tuple[if let Some(x) = assertion.to_arg_map[ix] { x } else { ix }],
+                    false))
+                .collect();
             let func = Function::new(Term::new(assertion.term.name,
                                                assertion.term.is_negation(), args));
+            // apply it
             if func.term.is_negation() {
-                // print!("{}, ", func.term);
                 new_facts.list.retain(|f| *f != func);  // todo how does this work with alloc size.
             } else {
-                // print!("{}, ", func.term);
                 new_facts.list.push(func);
             }
         }
         Ok(SolveNode::new(0, self.id, self.cost, (action.term.clone(), val_tuple.clone()), new_facts))
     }
-    /// node.poke: apply the next valid action to node; returns the action taken and a new node holding the changed state
+    /// node.poke: apply the next valid action to node; returns a new node holding the changed state
     fn poke(&mut self, mode: &Mode) -> Result<Option<SolveNode>, String> {
         if mode.verbose {
             print!("Poke [{}] -> ", self.id);
         }
+        let last = self.valid_actions.len()-1;
         if self.is_empty() {
             return Ok(None)
-        } else if let Some(val_tuple) = self.valid_actions[0].val_tuples.pop() {
-            return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[0])?))
+        } else if let Some(val_tuple) = self.valid_actions[last].val_tuples.pop() {
+            return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[last])?))
         } else if let Some(_v) = self.valid_actions.pop() {
-            if let Some(_v) = self.valid_actions.get(0) {
-                if let Some(val_tuple) = self.valid_actions[0].val_tuples.pop() {
-                    return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[0])?))
+            if !self.valid_actions.is_empty() {
+                let last = self.valid_actions.len()-1;
+                if let Some(val_tuple) = self.valid_actions[last].val_tuples.pop() {
+                    return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[last])?))
                 }
             }
         }
@@ -141,10 +143,25 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
             used_nodes.push(node.clone()); // todo eliminate clone()
             node = new_nodes.pop_front().unwrap();
             if mode.verbose {
-                println!("Select Node[{}]", node.id);
+                println!("\nSelect Node[{}]", node.id);
             }
             fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
             node.eval(&fbase, &mut quiet)?;
+
+            // for f in &node.facts.list {
+            //     print!("{}, ", f);
+            // }
+            // // println!();
+            // for action in &node.valid_actions {
+            //     print!("action: {}(", action.term);
+            //     for valt in &action.val_tuples {
+            //         for val in valt {
+            //             print!("{}, ", val);
+            //         }
+            //         print!("|");
+            //     }
+            //     println!(")")
+            // }
         }
         solve_iterations += 1;
         if solve_iterations > mode.max_solve_iterations {

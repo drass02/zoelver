@@ -135,3 +135,5 @@ assert true:roberto,judith:roberto,ruyong:
 assert true:wendy,judith:wendy,ruyong:emei,fania:roberto,judith:roberto,ruyong:alice,judith:alice,ruyong:catherine,fania:
 ?cousin(=rachel, x)
 assert true:rachel,chris:rachel,rachel:rachel,zoey:rachel,nina:rachel,steven:rachel,peter:rachel,dana:
+?unlock(x,y)
+assert true:c2,c1:

@@ -8,8 +8,8 @@ lockcolor(from, to, color): lockcolor(to, from, color)
 move(from, to): heroat(from), corridor(from, to), !locked(from, to)
 
 # Allowed Actions
-#unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
-#pickup(room, key): heroat(room), keyat(key, room), arm(free) > !keyat(key, room), !arm(free), holding(key)
+unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
+pickup(room, key): heroat(room), keyat(key, room), arm(free) > !keyat(key, room), !arm(free), holding(key)
 safemove(from, to): move(from, to), !risky(from, to) > !heroat(from), heroat(to)
 #riskymove(from, to): move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)
 #drop(room, key): holding(key), heroat(room) > keyat(key, room), arm(free), !holding(key)
@@ -32,13 +32,13 @@ corridor(c4, d4)
 #keycolor(key1, red)
 #keyat(key2, b4)
 #keycolor(key2, yellow)
-#keyat(key3, d2)
-#keycolor(key3, rainbow)
+keyat(key3, d2)
+keycolor(key3, rainbow)
 #keyat(key4, d4)
 #keycolor(key4, purple)
 
-#locked(c2, c1)
-#lockcolor(c2, c1, rainbow)
+locked(c2, c1)
+lockcolor(c2, c1, rainbow)
 
 #locked(b3, b4)
 #lockcolor(b3, b4, red)
@@ -56,7 +56,7 @@ corridor(c4, d4)
 
 # Starting state
 heroat(a2)
-#arm(free)
+arm(free)
 treasureat(c1)
 
 # Goal

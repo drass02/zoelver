@@ -203,32 +203,15 @@ impl Function {
         }
 
         // work from right to left, processing the current arguments. next_args accumulates arguments for next pass.
-        let mut current_arguments = self.conditions[self.conditions.len()-1].term.arguments.clone();
-        let mut next_arguments: Vec<Argument>;
+        let mut current_arguments = self.conditions[0].term.arguments.clone();
+        let mut next_arguments: Vec<Argument> = self.conditions[0].term.arguments.clone();
 
-        for cx in (1..self.conditions.len()).rev() {
-
-            // merge_map considers the right most condition and the one to its left
-            let left_condition = &self.conditions[cx-1];
-
-            // accumulate arguments for the next iteration to reflect joins, as follows:
-            // if left_condition is not a negation: keep all arguments from it, and add only arguments
-            // from current condition that are not shared.
-            if !self.conditions[cx-1].is_negation() {
-                next_arguments = self.conditions[cx-1].term.arguments.clone();
-
-            // otherwise if left_condition is a negation: don't include any arguments from it, and add
-            // all arguments from the current condition.
-            } else {
-                next_arguments = self.conditions[cx].term.arguments.clone();
-            }
-
-            // record the position that each current argument holds in the left condition
-            // for non-negations, add argument to next_args if None is found
+        for cx in 1..self.conditions.len() {
+            let current_condition = &self.conditions[cx];
             let mut merge_map: Vec<Option<usize>> = vec![];
-            for arg in &current_arguments {
-                merge_map.push(left_condition.term.arguments.iter().position(|a| a == arg));
-                if !self.conditions[cx - 1].is_negation() {
+            for arg in &current_condition.term.arguments {
+                merge_map.push(current_arguments.iter().position(|a| a == arg));
+                if !self.conditions[cx].is_negation() {
                     if let Some(None) = merge_map.last() {
                         next_arguments.push(*arg);
                     }
@@ -239,12 +222,9 @@ impl Function {
             self.conditions[cx].to_arg_map   = self.make_to_map(&self.conditions[cx].term.arguments);
             self.conditions[cx].from_arg_map = self.make_from_map(&current_arguments);
 
-
             // Store the merge map into the condition and set up current_arguments for nect pass.
             self.conditions[cx].merge_map = merge_map;
-
-            // set current_arguments for next pass
-            current_arguments = next_arguments;
+            current_arguments = next_arguments.clone(); // todo eliminate clone?
         }
 
         // make from and to maps for the final condition
