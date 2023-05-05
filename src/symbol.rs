@@ -4,11 +4,10 @@ use std::fmt::{Debug, Display, Formatter, Result as FmtResult};
 use std::hash::{Hash, Hasher};
 use symbol::{Symbol as AddrSym};
 
-
 #[derive(Clone, Copy, Eq, Hash, Debug)]
 pub(crate) struct Symbol{
     sym: AddrSym,
-    id: u64
+    s: &'static str
 }
 
 impl Display for Symbol {
@@ -20,19 +19,14 @@ impl Display for Symbol {
 impl<S: AsRef<str>> From<S> for Symbol {
     fn from(s: S) -> Symbol {
         let sym = AddrSym::from(s);
-        let id = {
-            let mut h = DefaultHasher::new();
-            sym.hash(&mut h);
-            h.finish()
-        };
-        Symbol {sym, id}
+        Symbol {sym, s:sym.as_str()}
     }
 }
 
 impl Ord for Symbol {
     /// Symbols are ordered by their IDs
     fn cmp(&self, other: &Self) -> Ordering{
-        self.id.cmp(&other.id)
+        self.s.cmp(&other.s)
     }
 }
 
