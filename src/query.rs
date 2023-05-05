@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::fmt::Formatter;
-use symbol::Symbol;
+use crate::symbol::Symbol;
 use crate::factbase::{Argument, Condition, FactBase, Function, Term};
 use crate::Mode;
 
@@ -41,7 +41,7 @@ impl QueryReturn {
             let args: Vec<&str> = item.split(",").collect();
             let mut tuple: ValTuple = vec![];
             for a in args {
-                let symbol:Symbol = a.into();
+                let symbol: Symbol = a.into();
                 tuple.push(symbol);
             }
             qr.values.push(tuple);

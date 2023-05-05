@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::fmt::{Formatter};
-use symbol::Symbol;
+use crate::symbol::Symbol;
 use crate::Mode;
 
 /// Argument

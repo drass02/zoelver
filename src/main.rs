@@ -45,6 +45,7 @@ mod factbase;
 mod parse;
 mod query;
 mod solve;
+mod symbol;
 
 const NAME: &str = "Zoelver";
 const VERSION: &str = "v0.1";
