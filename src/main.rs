@@ -1,5 +1,4 @@
 // Zoelver main
-// completed: max cmd, verb on/off, argumentless fact, run w/ script, stats command
 // todo write IW
 // todo select whether the goal query should be tested on node creation or selection.
 // todo enable profiling:
@@ -32,16 +31,15 @@
 //      -- use Symbol for arguments in facts to avoid using 'is_literal'.
 
 
-use std::{env, fs, io, process};
+use std::{env, fmt, fs, io, process};
 use std::io::Write;
-use std::fmt::Write as FmtWrite;
+use std::fmt::{Formatter, Write as FmtWrite};
 use std::time::{Duration};
 use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, QR, Assert};
 use crate::parse::{parse_string_to_factbase, parse_function};
 use crate::query::{query, QueryResult, QueryReturn};
 use crate::solve::{solve};
-
 
 mod factbase;
 mod parse;
@@ -57,7 +55,21 @@ const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
 const MAX_SOLVE_ITERATIONS: u32 = 1_000_000;
 
-#[derive(Clone)]
+#[derive(Copy, Clone)]
+enum SolveStrategy {
+    BFS,
+    IW,
+}
+impl fmt::Display for SolveStrategy {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            SolveStrategy::BFS => { write!(f, "bfs") }
+            SolveStrategy::IW => { write!(f, "iw") }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 /// Mode: global settings
 pub struct Mode {
     verbose: bool,
@@ -68,14 +80,16 @@ pub struct Mode {
     query_level: u32,           // current query level
     deepest_query: u32,         // deepest query executed
     max_query_level: u32,       // maximum allowed query depth
+    solve_strategy: SolveStrategy,
     max_solve_iterations: u32,  // maximum number of solver iterations
     solve_iterations:u32,
     stats_nodes_created:u32,
+    stats_nodes_pruned:u32,
     stats_nodes_expanded:u32,
     stats_inferences_processed:u32,
     stats_merges_performed:u32,
     stats_tuples_compared:u32,
-    stats_avg_join_size:usize,
+    stats_avg_join_size:f32,
     stats_solve_time: Duration,
 }
 impl Mode {
@@ -87,25 +101,28 @@ impl Mode {
             query_level: 0,
             deepest_query: 0,
             max_query_level: MAX_QUERY_LEVEL,
+            solve_strategy: SolveStrategy::IW,
             max_solve_iterations: MAX_SOLVE_ITERATIONS,
             solve_iterations: 0,
             stats_nodes_created: 0,
+            stats_nodes_pruned: 0,
             stats_nodes_expanded: 0,
             stats_inferences_processed: 0,
             stats_merges_performed: 0,
             stats_tuples_compared: 0,
-            stats_avg_join_size: 0,
+            stats_avg_join_size: 0.0,
             stats_solve_time: Duration::new(0, 0)
         }
     }
     fn reset_stats(&mut self) {
         self.solve_iterations = 0;
         self.stats_nodes_created = 0;
-        self.stats_nodes_expanded =  0;
+        self.stats_nodes_created = 0;
+        self.stats_nodes_pruned =  0;
         self.stats_inferences_processed = 0;
         self.stats_merges_performed = 0;
         self.stats_tuples_compared = 0;
-        self.stats_avg_join_size = 0;
+        self.stats_avg_join_size = 0.0;
         self.stats_solve_time = Duration::ZERO;
     }
 }
@@ -289,15 +306,35 @@ fn assert_cmd(user_cmd: &str, last: &QueryReturn) -> Result <(), String> {
 /// stats_cmd: display run stats.
 fn stats_cmd(_user_cmd: &str, mode: &mut Mode) {
     println!("----------------------------------");
-    println!("Solve time            = {:?} ms", mode.stats_solve_time.as_millis());
-    println!("Solve Iterations      = {}", mode.solve_iterations);
-    println!("Nodes Created         = {}", mode.stats_nodes_created);
-    println!("Nodes Expanded        = {}", mode.stats_nodes_expanded);
-    println!("Inferences Processed  = {}", mode.stats_inferences_processed);
-    println!("Merges performed      = {}", mode.stats_merges_performed);
-    println!("Tuples compared       = {}", mode.stats_tuples_compared);
-    println!("Avg. Join Size        = {}", mode.stats_avg_join_size);
-    println!("Deepest Query         = {}", mode.deepest_query);
+    println!("Solve Strategy        = {}",     mode.solve_strategy);
+    println!("Solve Time            = {:?}ms", mode.stats_solve_time.as_millis());
+    println!("Solve Iterations      = {}",     mode.solve_iterations);
+    println!("Nodes Created         = {}",     mode.stats_nodes_created);
+    println!("Per Node              = {}ms",   (mode.stats_solve_time.as_millis() as f32 / mode.stats_nodes_created as f32*1000.0).round()/1000.0);
+    println!("Nodes Pruned          = {}%",    mode.stats_nodes_pruned * 100 / mode.stats_nodes_created);
+    println!("Nodes Expanded        = {}%",    mode.stats_nodes_expanded * 100 / mode.stats_nodes_created);
+    println!("Inferences Processed  = {}",     mode.stats_inferences_processed);
+    println!("Merges performed      = {}",     mode.stats_merges_performed);
+    println!("Tuples compared       = {}",     mode.stats_tuples_compared);
+    println!("Avg. Join Size        = {}",     mode.stats_avg_join_size);
+    println!("Deepest Query         = {}",     mode.deepest_query);
+    println!("----------------------------------");
+}
+
+
+/// stats_cmd: display run stats.
+fn strat_cmd(user_cmd: &str, mode: &mut Mode) {
+    let input = user_cmd.trim();
+    if input == "iw" {
+        mode.solve_strategy = SolveStrategy::IW;
+    } else if input == "bfs" {
+        mode.solve_strategy = SolveStrategy::BFS;
+    } else if input == "" {
+        //
+    } else {
+        println!("Invalid strategy.")
+    }
+    println!("Strategy = {}", mode.solve_strategy);
 }
 
 
@@ -311,7 +348,7 @@ fn syntax_cmd() {
  <variable>       -- <string> (e.g. 'var')
  <literal>        -- '='<string> (e.g., '=foo')
  <arg>            -- <literal> | <variable>
- <term>           -- <string>(<arg>, <arg>, ... )
+ <term>           -- <string>() | <string>(<arg>, <arg>, ... )
  <condition>      -- <term>, <term>, ...
  <fact>           -- <term>
  <inference>      -- <term>: <condition>
@@ -361,6 +398,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "stats",   desc: "st[ats]       ", func: SetMode(stats_cmd), help: "display solve statistics", },
         Cmd { name: "trace",   desc: "t[race]       ", func: Basic(no_cmd),      help: "Toggle tracing level", },
         Cmd { name: "max",     desc: "m[ax] <9999>  ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
+        Cmd { name: "strat",   desc: "s[trat] <name>", func: SetMode(strat_cmd), help: "Set solve strategy: \"bfs\", \"iw\", \"diw\"", },
         Cmd { name: "verbose", desc: "v[erbose]<on> ", func: SetMode(verb_cmd),  help: "Toggle verbose mode, or set \"on\" or \"off\"", },
         Cmd { name: "syntax",  desc: "sy[ntax]      ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
         Cmd { name: "exit",    desc: "e[xit]        ", func: Basic(exit_cmd),    help: "Exit the program", },

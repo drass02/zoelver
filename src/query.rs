@@ -171,7 +171,12 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
     let mut all_tuples_matched:bool;
     let mut all_args_matched:bool;
 
-    mode.stats_avg_join_size = (mode.stats_avg_join_size + inf_return.values.len() + cond_return.values.len())/3;
+    if mode.stats_avg_join_size > 0.0 {
+        mode.stats_avg_join_size = (mode.stats_avg_join_size + (inf_return.values.len() + cond_return.values.len()) as f32) / 3.0;
+    } else {
+        mode.stats_avg_join_size = (inf_return.values.len() + cond_return.values.len()) as f32 / 2.0;
+    }
+
     new_return.values = Vec::with_capacity(inf_return.values.len());
     for i_tuple in inf_return.values {
         all_tuples_matched = true;

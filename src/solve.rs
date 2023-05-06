@@ -6,6 +6,7 @@ use std::fmt::Formatter;
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
 use crate::{Mode, novelty};
 use crate::query::{query, eval_inference, QueryReturn, ValTuple};
+use crate::SolveStrategy::{IW, BFS};
 
 #[derive(Clone, Debug)]
 struct Action {
@@ -88,7 +89,10 @@ impl SolveNode {
         if mode.verbose {
             print!("Poke [{}] -> ", self.id);
         }
-        let last = self.valid_actions.len()-1;
+        let mut last = self.valid_actions.len();
+        if last > 0 {
+            last -= 1;
+        }
         if self.is_empty() {
             return Ok(None)
         } else if let Some(val_tuple) = self.valid_actions[last].val_tuples.pop() {
@@ -126,16 +130,20 @@ pub(crate) struct SolveReturn {
 
 /// solve: solve for <goal> using factbase
 pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
-    iw_solve(goal, factbase, mode)
+    match mode.solve_strategy {
+        BFS => {bfs_solve(goal, factbase, mode)}
+        IW => {iw_solve(goal, factbase, mode)}
+    }
 }
 
 /// iterative width solve, up to width 2
 fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
+    let start_time = time::Instant::now();
     let mut quiet = Mode { verbose: false, ..*mode };
     let mut fbase = factbase.clone();   // todo eliminate clone()
     let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
     let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
-    let mut solve_iterations = 0;
+    mode.solve_iterations = 0;
     let root = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone(), vec![]);
     let mut node = root.clone();
     node.eval(&fbase, &mut quiet)?;
@@ -164,8 +172,11 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
             /* -------------------- */
             if node_is_novel {
                 new_nodes.push_back(new_node);
-            } else {
+            } else if mode.verbose {
+                mode.stats_nodes_pruned += 1;
                 println!("Prune {}", new_node)
+            } else {
+                mode.stats_nodes_pruned += 1;
             }
         } else if new_nodes.is_empty() {
             // todo: investigate why history is all whacky upon restart
@@ -175,7 +186,9 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                 node.eval(&factbase, &mut quiet)?;
                 new_nodes = VecDeque::with_capacity(10);
                 used_nodes = Vec::with_capacity(50);
-                println!("\n Entering novelty 2 search")
+                if mode.verbose {
+                    println!("\nEntering novelty 2 search")
+                }
             } else {
                 return Err(format!("I tried everything and nothing worked. I give up ..."));
             }
@@ -190,16 +203,25 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
             fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
             // qr = query(goal, &fbase, &mut quiet)?;
             node.eval(&fbase, &mut quiet)?;
+            mode.stats_nodes_expanded += 1;
         }
-        solve_iterations += 1;
-        if solve_iterations > mode.max_solve_iterations {
+        mode.solve_iterations += 1;
+        if mode.solve_iterations > mode.max_solve_iterations {
             return Err(format!("Max solve iterations exceeded."));
         }
     }
     if mode.verbose {
         println!("Solution IDs: {:?}", hist_ids(&node, &used_nodes));
     }
+
+    mode.stats_inferences_processed = quiet.stats_inferences_processed;
+    mode.stats_merges_performed = quiet.stats_merges_performed;
+    mode.stats_tuples_compared = quiet.stats_tuples_compared;
+    mode.stats_avg_join_size = quiet.stats_avg_join_size;
+    mode.deepest_query = quiet.deepest_query;
+
     let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
+    mode.stats_solve_time = start_time.elapsed();
     Ok(sr)
 }
 fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
@@ -212,14 +234,13 @@ fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
     }
 }
 /// breadth first search
-fn breadth_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
+fn bfs_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
+    let start_time = time::Instant::now();
     let mut quiet = Mode { verbose: false, ..*mode };
     let mut fbase = factbase.clone();   // todo eliminate clone()
     let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
     let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
     mode.solve_iterations = 0;
-
-    let start_time = time::Instant::now();
     let mut node = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone(), vec![]);
     node.eval(&fbase, &mut quiet)?;
 
@@ -260,7 +281,6 @@ fn breadth_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> S
         }
     }
 
-    mode.stats_solve_time = start_time.elapsed();
     mode.stats_inferences_processed = quiet.stats_inferences_processed;
     mode.stats_merges_performed = quiet.stats_merges_performed;
     mode.stats_tuples_compared = quiet.stats_tuples_compared;
@@ -268,5 +288,6 @@ fn breadth_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> S
     mode.deepest_query = quiet.deepest_query;
 
     let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
+    mode.stats_solve_time = start_time.elapsed();
     Ok(sr)
 }
