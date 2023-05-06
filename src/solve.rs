@@ -146,7 +146,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
 
     let mut qr = query(goal, &fbase, &mut quiet)?;
     while !qr.status {
-        if let Some(mut new_node) = node.poke(&mode)? {
+        if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
             if mode.verbose {
                 println!("Create {}", new_node);
