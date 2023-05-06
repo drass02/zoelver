@@ -4,10 +4,10 @@ use std::collections::VecDeque;
 use std::{fmt, time};
 use std::fmt::Formatter;
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
-use crate::Mode;
+use crate::{Mode, novelty};
 use crate::query::{query, eval_inference, QueryReturn, ValTuple};
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Action {
     term: Term,
     val_tuples: Vec<ValTuple>,
@@ -25,6 +25,7 @@ struct SolveNode {
     cost: u32,
     history: (Term, ValTuple),
     facts: FunctionList,
+    changes: Vec<Term>,
     valid_actions: Vec<Action>,
 }
 impl fmt::Display for SolveNode {
@@ -35,8 +36,8 @@ impl fmt::Display for SolveNode {
     }
 }
 impl SolveNode {
-    fn new(id: usize, parent: usize, cost: u32, history: (Term, ValTuple), facts: FunctionList) -> Self {
-        Self { id, parent, cost, history, facts, valid_actions: vec![] }
+    fn new(id: usize, parent: usize, cost: u32, history: (Term, ValTuple), facts: FunctionList, changes: Vec<Term>) -> Self {
+        Self { id, parent, cost, history, facts, changes, valid_actions: vec![] }
     }
     fn is_empty(&self) -> bool {
         self.valid_actions.is_empty()
@@ -57,6 +58,7 @@ impl SolveNode {
     /// apply_asserts(): applies required assertions and returns a new node holding the new state
     fn apply_asserts(&self, val_tuple: &ValTuple, action: &Action) -> Result<SolveNode,String> {
         let mut new_facts = self.facts.clone(); // todo add a couple of entries prevent reallocs?
+        let mut changes = vec![];
         for assertion in &action.assertions {
             if assertion.term.arguments.len() > assertion.to_arg_map.len() {
                 return Err(format!("Arguments len[{}] mistmatch to to_arg_map len[{}] in applying {}",
@@ -69,6 +71,7 @@ impl SolveNode {
                 .collect();
             let func = Function::new(Term::new(assertion.term.name,
                                                assertion.term.is_negation(), args));
+            changes.push(func.term.clone());
             // apply it
             if func.term.is_negation() { //fixme: .retain() is not working due to partialeq on Function.
                 // println!("Assert {}: ", &func);
@@ -78,7 +81,7 @@ impl SolveNode {
                 new_facts.list.push(func);
             }
         }
-        Ok(SolveNode::new(0, self.id, self.cost, (action.term.clone(), val_tuple.clone()), new_facts))
+        Ok(SolveNode::new(0, self.id, self.cost, (action.term.clone(), val_tuple.clone()), new_facts, changes))
     }
     /// node.poke: apply the next valid action to node; returns a new node holding the changed state
     fn poke(&mut self, mode: &mut Mode) -> Result<Option<SolveNode>, String> {
@@ -123,6 +126,93 @@ pub(crate) struct SolveReturn {
 
 /// solve: solve for <goal> using factbase
 pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
+    iw_solve(goal, factbase, mode)
+}
+
+/// iterative width solve, up to width 2
+fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
+    let mut quiet = Mode { verbose: false, ..*mode };
+    let mut fbase = factbase.clone();   // todo eliminate clone()
+    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
+    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
+    let mut solve_iterations = 0;
+    let root = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone(), vec![]);
+    let mut node = root.clone();
+    node.eval(&fbase, &mut quiet)?;
+
+    /* ---------IW--------- */
+    let mut nov = novelty::Novelty::new();
+    /* -------------------- */
+
+    let mut qr = query(goal, &fbase, &mut quiet)?;
+    while !qr.status {
+        if let Some(mut new_node) = node.poke(&mode)? {
+            new_node.id = used_nodes.len() + new_nodes.len() + 1;
+            if mode.verbose {
+                println!("Create {}", new_node);
+            }
+            // check if created node is a solution
+            fbase.facts.list = new_node.facts.list.clone(); // todo eliminate clone
+            qr = query(goal, &fbase, &mut quiet)?;
+            if qr.status {
+                used_nodes.push(node.clone());
+                node = new_node;
+                break
+            }
+            /* ---------IW--------- */
+            let node_is_novel = nov.digest(new_node.changes.clone(), new_node.facts.clone()); //todo: no clone
+            /* -------------------- */
+            if node_is_novel {
+                new_nodes.push_back(new_node);
+            } else {
+                println!("Prune {}", new_node)
+            }
+        } else if new_nodes.is_empty() {
+            // todo: investigate why history is all whacky upon restart
+            if !nov.is_novelty_two(){
+                nov.set_novelty_two();
+                node = root.clone();
+                node.eval(&factbase, &mut quiet)?;
+                new_nodes = VecDeque::with_capacity(10);
+                used_nodes = Vec::with_capacity(50);
+                println!("\n Entering novelty 2 search")
+            } else {
+                return Err(format!("I tried everything and nothing worked. I give up ..."));
+            }
+        } else {
+            used_nodes.push(node.clone()); // todo eliminate clone()
+            node = new_nodes.pop_front().unwrap();
+            if mode.verbose {
+                println!("\nSelect Node[{}]", node.id);
+                // print!("{}", node.facts);
+            }
+            // check if selected node is a solution
+            fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
+            // qr = query(goal, &fbase, &mut quiet)?;
+            node.eval(&fbase, &mut quiet)?;
+        }
+        solve_iterations += 1;
+        if solve_iterations > mode.max_solve_iterations {
+            return Err(format!("Max solve iterations exceeded."));
+        }
+    }
+    if mode.verbose {
+        println!("Solution IDs: {:?}", hist_ids(&node, &used_nodes));
+    }
+    let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
+    Ok(sr)
+}
+fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
+    if node.id == 0 {
+        vec![]
+    } else {
+        let mut ids = hist_ids(&node_list[node.parent], &node_list);
+        ids.push(node.id);
+        ids
+    }
+}
+/// breadth first search
+fn breadth_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
     let mut quiet = Mode { verbose: false, ..*mode };
     let mut fbase = factbase.clone();   // todo eliminate clone()
     let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
@@ -130,7 +220,7 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
     mode.solve_iterations = 0;
 
     let start_time = time::Instant::now();
-    let mut node = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone());
+    let mut node = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone(), vec![]);
     node.eval(&fbase, &mut quiet)?;
 
     let mut qr = query(goal, &fbase, &mut quiet)?;

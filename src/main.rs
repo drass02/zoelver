@@ -48,6 +48,7 @@ mod parse;
 mod query;
 mod solve;
 mod symbol;
+mod novelty;
 
 const NAME: &str = "Zoelver";
 const VERSION: &str = "v0.1";

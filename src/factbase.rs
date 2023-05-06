@@ -6,7 +6,7 @@ use crate::symbol::Symbol;
 use crate::Mode;
 
 /// Argument
-#[derive(PartialEq, Eq, Debug, Clone, Copy)]
+#[derive(PartialEq, Eq, Debug, Clone, Copy, Hash)]
 pub struct Argument {
     pub(crate) name: Symbol,
     is_literal: bool,
@@ -29,17 +29,11 @@ impl fmt::Display for Argument {
 }
 
 /// Term
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub struct Term {
     pub(crate) name: Symbol,
     is_negation: bool,
     pub(crate) arguments: Vec<Argument>,
-}
-impl PartialEq for Term {
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
-        self.name == other.name && self.arguments.len() == other.arguments.len()
-    }
 }
 
 impl Term {
