@@ -1,7 +1,7 @@
 // solve.rs
 
 use std::collections::VecDeque;
-use std::fmt;
+use std::{fmt, time};
 use std::fmt::Formatter;
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
 use crate::Mode;
@@ -51,6 +51,7 @@ impl SolveNode {
                 self.valid_actions.push(action);
             }
         }
+        mode.stats_nodes_expanded += 1;
         Ok(())
     }
     /// apply_asserts(): applies required assertions and returns a new node holding the new state
@@ -80,7 +81,7 @@ impl SolveNode {
         Ok(SolveNode::new(0, self.id, self.cost, (action.term.clone(), val_tuple.clone()), new_facts))
     }
     /// node.poke: apply the next valid action to node; returns a new node holding the changed state
-    fn poke(&mut self, mode: &Mode) -> Result<Option<SolveNode>, String> {
+    fn poke(&mut self, mode: &mut Mode) -> Result<Option<SolveNode>, String> {
         if mode.verbose {
             print!("Poke [{}] -> ", self.id);
         }
@@ -88,11 +89,13 @@ impl SolveNode {
         if self.is_empty() {
             return Ok(None)
         } else if let Some(val_tuple) = self.valid_actions[last].val_tuples.pop() {
+            mode.stats_nodes_created += 1;
             return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[last])?))
         } else if let Some(_v) = self.valid_actions.pop() {
             if !self.valid_actions.is_empty() {
                 let last = self.valid_actions.len()-1;
                 if let Some(val_tuple) = self.valid_actions[last].val_tuples.pop() {
+                    mode.stats_nodes_created += 1;
                     return Ok(Some(self.apply_asserts(&val_tuple, &self.valid_actions[last])?))
                 }
             }
@@ -124,13 +127,15 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
     let mut fbase = factbase.clone();   // todo eliminate clone()
     let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
     let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
-    let mut solve_iterations = 0;
+    mode.solve_iterations = 0;
+
+    let start_time = time::Instant::now();
     let mut node = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone());
     node.eval(&fbase, &mut quiet)?;
 
     let mut qr = query(goal, &fbase, &mut quiet)?;
     while !qr.status {
-        if let Some(mut new_node) = node.poke(&mode)? {
+        if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
             if mode.verbose {
                 println!("Create {}", new_node);
@@ -157,13 +162,21 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
             fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
             // qr = query(goal, &fbase, &mut quiet)?;
             node.eval(&fbase, &mut quiet)?;
+            mode.stats_nodes_expanded += 1;
         }
-        solve_iterations += 1;
-        if solve_iterations > mode.max_solve_iterations {
+        mode.solve_iterations += 1;
+        if mode.solve_iterations > mode.max_solve_iterations {
             return Err(format!("Max solve iterations exceeded."));
         }
     }
-    println!("Solve Iterations: {}", solve_iterations);
+
+    mode.stats_solve_time = start_time.elapsed();
+    mode.stats_inferences_processed = quiet.stats_inferences_processed;
+    mode.stats_merges_performed = quiet.stats_merges_performed;
+    mode.stats_tuples_compared = quiet.stats_tuples_compared;
+    mode.stats_avg_join_size = quiet.stats_avg_join_size;
+    mode.deepest_query = quiet.deepest_query;
+
     let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
     Ok(sr)
 }

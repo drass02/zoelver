@@ -97,7 +97,7 @@ fn parse_term(term_string: &str) -> Result<Term, String> {
     // Get the name
     let items: Vec<&str> = term_string.split('(').collect();
     if items.len() < 2 {
-        return Err(format!("Expecting arguments in \"{}\"", term_string));
+        return Err(format!("Expecting \"(\" <arguments> \")\" in \"{}\"", term_string));
     }
     let mut name = match items.get(0) {
         Some(t) => *t,
@@ -118,8 +118,10 @@ fn parse_term(term_string: &str) -> Result<Term, String> {
 
     // Get arguments
     let mut a = items[1];
-    if items[1].chars().last().unwrap() == ')' {
-        a = items[1].strip_suffix(')').unwrap();
+    if let Some(x) = items[1].chars().last() {
+        if x == ')' {
+            a = items[1].strip_suffix(')').unwrap();
+        }
     }
     let arg_list = parse_arguments(a)?;
 
@@ -134,19 +136,20 @@ fn parse_term(term_string: &str) -> Result<Term, String> {
 fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
     // Arguments separated by commas ...
     let items: Vec<&str> = arg_string.split(',').collect();
+    let mut arg_list: Vec<Argument> = vec![];
     if items.len() == 0 {
-        return Err(format!("Expecting arguments in \"{}\"", arg_string));
+        // return Err(format!("Expecting arguments in \"{}\"", arg_string));
+        return Ok(arg_list);
     }
 
     // check if argument is_literal and create Argument accordingly ...
-    let mut arg_list: Vec<Argument> = vec![];
     let mut a: &str;
     for i in items {
         a = i;
         let mut chars = i.chars();
         let is_literal = match chars.next() {
             Some(c) => c == '=',
-            None          => return Err(format!("Expecting argument in {}", arg_string))
+            None          => false, // return Err(format!("Expecting argument in {}", arg_string))
         };
         if is_literal {
             a = chars.as_str();

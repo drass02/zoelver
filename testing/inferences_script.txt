@@ -1,6 +1,5 @@
 # Tests to exercise the inference engine. Last updated for v1.0, March 2023
 # requires factbase file: testing/inferences_fact_base.txt
-
 l testing/inferences_fact_base.txt
 # --- single incorrect literal ---
 ?youngest(=eee)
@@ -41,7 +40,7 @@ assert true:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:fani
 ?youth(=nina)
 assert true:nina:
 ?youth(x)
-assert true:zoey:nina:
+assert true:nina:zoey:
 ?youth(=x)
 assert false:
 ?student(x)
@@ -53,29 +52,29 @@ assert true:zoey,zoey:
 ?young_student(=zoey, =robbie)
 assert true:zoey,robbie:
 ?young_student(=zoey, x)
-assert true:zoey,emei:zoey,zoey:zoey,robbie:
+assert true:zoey,emei:zoey,robbie:zoey,zoey:
 ?young_student(x, =emei)
-assert true:zoey,emei:nina,emei:
+assert true:nina,emei:zoey,emei:
 ?young_student(x, y)
-assert true:zoey,emei:zoey,zoey:zoey,robbie:nina,emei:nina,zoey:nina,robbie:
+assert true:nina,emei:nina,robbie:nina,zoey:zoey,emei:zoey,robbie:zoey,zoey:
 
 # --- two dependent conditions ---
 ?young_student(=zoey,x)
-assert true:zoey,emei:zoey,zoey:zoey,robbie:
+assert true:zoey,emei:zoey,robbie:zoey,zoey:
 ?young_student(=emei,x)
 assert false:
 ?young_student(x, =nina)
 assert false:
 ?young_student(x, =robbie)
-assert true:zoey,robbie:nina,robbie:
+assert true:nina,robbie:zoey,robbie:
 
 # --- two argument condition into assert single argument term ---
 ?is_mother(=emei)
-assert true:emei:emei:
+assert true:emei:
 ?is_mother(=nina)
 assert false:
 ?is_mother(x)
-assert true:wendy:wendy:judith:judith:judith:fania:fania:emei:emei:alice:alice:alice:
+assert true:alice:emei:fania:judith:wendy:
 
 
 # --- inverting relationship ---
@@ -84,15 +83,15 @@ assert true:steven,emei:
 ?child(x, =wendy)
 assert true:chris,wendy:rachel,wendy:
 ?child(=peter, x)
-assert true:peter,simon:peter,alice:
+assert true:peter,alice:peter,simon:
 ?child(=steven,y)
-assert true:steven,roberto:steven,emei:
+assert true:steven,emei:steven,roberto:
 ?child(x,y)
-assert true:steven,roberto:zoey,roberto:chris,andrew:rachel,andrew:nina,simon:peter,simon:dana,simon:simon,ruyong:andrew,ruyong:emei,ruyong:chris,wendy:rachel,wendy:simon,judith:andrew,judith:emei,judith:roberto,fania:abraham,fania:steven,emei:zoey,emei:nina,alice:peter,alice:dana,alice:
+assert true:abraham,fania:andrew,judith:andrew,ruyong:chris,andrew:chris,wendy:dana,alice:dana,simon:emei,judith:emei,ruyong:nina,alice:nina,simon:peter,alice:peter,simon:rachel,andrew:rachel,wendy:roberto,fania:simon,judith:simon,ruyong:steven,emei:steven,roberto:zoey,emei:zoey,roberto:
 
 # --- restricting condition ---
 ?mother_of_young(x)
-assert true:emei:alice:
+assert true:alice:emei:
 ?mother_of_young(=alice)
 assert true:alice:
 ?mother_of_young(=wendy)
@@ -102,7 +101,7 @@ assert false:
 ?student_mother(x, y)
 assert true:emei,zoey:
 ?parent(x, y)
-assert true:roberto,steven:roberto,zoey:andrew,chris:andrew,rachel:simon,nina:simon,peter:simon,dana:ruyong,simon:ruyong,andrew:ruyong,emei:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:fania,roberto:fania,abraham:emei,steven:emei,zoey:alice,nina:alice,peter:alice,dana:
+assert true:andrew,chris:andrew,rachel:roberto,steven:roberto,zoey:ruyong,andrew:ruyong,emei:ruyong,simon:simon,dana:simon,nina:simon,peter:alice,dana:alice,nina:alice,peter:emei,steven:emei,zoey:fania,abraham:fania,roberto:judith,andrew:judith,emei:judith,simon:wendy,chris:wendy,rachel:
 
 # --- dual connecting conditions ---
 ?parent(=roberto, x)
@@ -118,22 +117,22 @@ assert true:emei,roberto:
 ?married(=roberto, x)
 assert true:roberto,emei:
 ?grandmother(=judith, x)
-assert true:judith,nina:judith,peter:judith,dana:judith,chris:judith,rachel:judith,steven:judith,zoey:
+assert true:judith,chris:judith,dana:judith,nina:judith,peter:judith,rachel:judith,steven:judith,zoey:
 ?grandmother(x, =steven)
-assert true:judith,steven:fania,steven:
+assert true:fania,steven:judith,steven:
 ?grandmother(=ruyong, x)
 assert false:
 ?grandparent(=ruyong, x)
-assert true:ruyong,nina:ruyong,peter:ruyong,dana:ruyong,chris:ruyong,rachel:ruyong,steven:ruyong,zoey:
+assert true:ruyong,chris:ruyong,dana:ruyong,nina:ruyong,peter:ruyong,rachel:ruyong,steven:ruyong,zoey:
 ?sibling(=peter, x)
-assert true:peter,nina:peter,peter:peter,dana:
+assert true:peter,dana:peter,nina:peter,peter:
 ?sibling(x, =emei)
-assert true:simon,emei:andrew,emei:emei,emei:
+assert true:andrew,emei:emei,emei:simon,emei:
 ?inlaw(=roberto, x)
-assert true:roberto,ruyong:roberto,judith:
+assert true:roberto,judith:roberto,ruyong:
 ?inlaw(x,y)
-assert true:emei,fania:catherine,fania:wendy,ruyong:wendy,judith:alice,ruyong:alice,judith:roberto,ruyong:roberto,judith:
+assert true:alice,judith:alice,ruyong:catherine,fania:emei,fania:roberto,judith:roberto,ruyong:wendy,judith:wendy,ruyong:
 ?cousin(=rachel, x)
-assert true:rachel,nina:rachel,peter:rachel,dana:rachel,chris:rachel,rachel:rachel,steven:rachel,zoey:rachel,nina:rachel,peter:rachel,dana:rachel,chris:rachel,rachel:rachel,steven:rachel,zoey:
+assert true:rachel,chris:rachel,dana:rachel,nina:rachel,peter:rachel,rachel:rachel,steven:rachel,zoey:
 ?unlock(x,y)
 assert true:c2,c1:

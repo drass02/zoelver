@@ -1,5 +1,6 @@
-# script
-#input testing/test_query_script.txt
+# default script
+v off
 l
-v
 $goal(x)
+stats
+exit

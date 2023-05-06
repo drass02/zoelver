@@ -138,7 +138,7 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &Fa
 
         if cx > 0 {
             let op = if !condition.is_negation() && !prior_is_negation { MergeOp::JOIN } else { MergeOp::DIFF };
-            inference_return = merge_results(inference_return, condition_return, &condition.merge_map, op);
+            inference_return = merge_results(inference_return, condition_return, &condition.merge_map, op, mode);
             // if condition.is_negation() {
             //     inference_return.status = !inference_return.status;
             // }
@@ -150,6 +150,7 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &Fa
     }
     inference_return.values = bind_goal_values_from(goal, &function.conditions[0], &inference_return);
     // inference_return.status = !inference_return.values.is_empty();
+    mode.stats_inferences_processed += 1;
     Ok(inference_return)
 }
 /// MergeOp
@@ -164,12 +165,13 @@ enum MergeOp {
 #[inline]
 /// merge_results: <inf_return> carries the results for the whole inference so far. <cond_return> has the most recent
 /// results to be merged. The function returns the merged results through either a Join or Diff operation.
-fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp) -> QueryReturn {
+fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Option<usize>>, op: MergeOp, mode: &mut Mode) -> QueryReturn {
 
     let mut new_return: QueryReturn = QueryReturn { status: false, values: vec![] };
     let mut all_tuples_matched:bool;
     let mut all_args_matched:bool;
 
+    mode.stats_avg_join_size = (mode.stats_avg_join_size + inf_return.values.len() + cond_return.values.len())/3;
     new_return.values = Vec::with_capacity(inf_return.values.len());
     for i_tuple in inf_return.values {
         all_tuples_matched = true;
@@ -177,6 +179,7 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
             let mut join_tuple = i_tuple.clone(); // todo eliminate clone?
             all_args_matched = true;
             for (vx, &value) in c_tuple.iter().enumerate() {
+                mode.stats_tuples_compared += 1;
                 match map[vx] {
                     Some(x) => {if value != i_tuple[x] { all_args_matched = false; break }},
                     None =>          {if let MergeOp::JOIN = op { join_tuple.push(value) }}
@@ -193,6 +196,7 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
         }
     }
     new_return.status = !new_return.values.is_empty();
+    mode.stats_merges_performed += 1;
     new_return
 }
 

@@ -1,7 +1,8 @@
 # script
+v off
 input testing/inferences_script.txt
 input testing/negation_script.txt
-v
+v on
 #--------------------------------
 # ALL TESTS : PASS
 #--------------------------------

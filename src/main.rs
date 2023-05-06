@@ -1,14 +1,11 @@
 // Zoelver main
-// todo implement a max command
-// todo implement argumentless fact
-// todo select whether the goal query should be tested on node creation or selection.
-// todo implement a mechanism to test actions in a test harness.
+// completed: max cmd, verb on/off, argumentless fact, run w/ script, stats command
 // todo write IW
+// todo select whether the goal query should be tested on node creation or selection.
 // todo enable profiling:
-//      -- write BFS solver,
-//      -- read command line argument: -l<file> -v -$<goal> -st[ats], executes every -cmd and exits.
 //      -- implement a command to measure the elapsed time for a solve query and various stats:
 //              solve nodes created, inferences evaluated, condition merged, tuples compared.
+// todo implement a mechanism to test actions in a test harness.
 // todo think about how solve strategies can be selected on the fly ... maybe through a command
 // todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
 // todo test with gripper problem in iCloud/slowver/image
@@ -35,9 +32,10 @@
 //      -- use Symbol for arguments in facts to avoid using 'is_literal'.
 
 
-use std::{fs, io, process};
+use std::{env, fs, io, process};
 use std::io::Write;
 use std::fmt::Write as FmtWrite;
+use std::time::{Duration};
 use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, QR, Assert};
 use crate::parse::{parse_string_to_factbase, parse_function};
@@ -56,7 +54,7 @@ const VERSION: &str = "v0.1";
 const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
-const MAX_SOLVE_ITERATIONS: u32 = 700_000;
+const MAX_SOLVE_ITERATIONS: u32 = 1_000_000;
 
 #[derive(Clone)]
 /// Mode: global settings
@@ -70,7 +68,14 @@ pub struct Mode {
     deepest_query: u32,         // deepest query executed
     max_query_level: u32,       // maximum allowed query depth
     max_solve_iterations: u32,  // maximum number of solver iterations
-    // solve: bool,
+    solve_iterations:u32,
+    stats_nodes_created:u32,
+    stats_nodes_expanded:u32,
+    stats_inferences_processed:u32,
+    stats_merges_performed:u32,
+    stats_tuples_compared:u32,
+    stats_avg_join_size:usize,
+    stats_solve_time: Duration,
 }
 impl Mode {
     fn new() -> Self {
@@ -82,16 +87,26 @@ impl Mode {
             deepest_query: 0,
             max_query_level: MAX_QUERY_LEVEL,
             max_solve_iterations: MAX_SOLVE_ITERATIONS,
-            // solve: false,
+            solve_iterations: 0,
+            stats_nodes_created: 0,
+            stats_nodes_expanded: 0,
+            stats_inferences_processed: 0,
+            stats_merges_performed: 0,
+            stats_tuples_compared: 0,
+            stats_avg_join_size: 0,
+            stats_solve_time: Duration::new(0, 0)
         }
     }
-    // fn solve(&self) -> Self {
-    //     let solve_mode = Mode {
-    //         solve: true,
-    //         ..*self
-    //     };
-    //     solve_mode
-    // }
+    fn reset_stats(&mut self) {
+        self.solve_iterations = 0;
+        self.stats_nodes_created = 0;
+        self.stats_nodes_expanded =  0;
+        self.stats_inferences_processed = 0;
+        self.stats_merges_performed = 0;
+        self.stats_tuples_compared = 0;
+        self.stats_avg_join_size = 0;
+        self.stats_solve_time = Duration::ZERO;
+    }
 }
 
 
@@ -177,9 +192,31 @@ fn load_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Res
     Ok(())
 }
 
+
+/// max_cmd: set the maximum number of solve iterations.
+fn max_cmd(user_cmd: &str, _factbase_ref: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
+    let input = user_cmd.trim();
+    let r = input.parse::<u32>();
+    match r {
+        Ok(max) => {
+            mode.max_solve_iterations = max;
+            println!("Max solve iterations = {}", mode.max_solve_iterations)
+        },
+        Err(_) => return Err(format!("Expected unsigned integer value in \"{}\"", user_cmd))
+    }
+    Ok(())
+}
+
 /// verb_cmd: toggle verbose mode.
-fn verb_cmd(mode: &mut Mode) {
-    mode.verbose = !mode.verbose;
+fn verb_cmd(user_cmd: &str, mode: &mut Mode) {
+    let input = user_cmd.trim();
+    if input == "on" {
+        mode.verbose = true
+    } else if input == "off" {
+        mode.verbose = false
+    } else {
+        mode.verbose = !mode.verbose;
+    }
     println!("Verbose = {}", mode.verbose);
 }
 
@@ -198,6 +235,7 @@ fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Qu
     if goal.is_inference() {
         return Err(format!("Query target must be a <term>."))
     }
+    mode.reset_stats();
     let qr = query(&goal, factbase_ref, mode)?;
     if mode.verbose {
         print!("{} = {}", goal, qr);
@@ -218,6 +256,7 @@ fn solve_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryR
     if goal.is_inference() {
         return Err(format!("Query target must be a <term>."))
     }
+    mode.reset_stats();
     let sr = solve(&goal, factbase, mode)?;
     print!("{} = {}", goal, sr.qr);
     println!("Solution:");
@@ -243,6 +282,21 @@ fn assert_cmd(user_cmd: &str, last: &QueryReturn) -> Result <(), String> {
     } else {
         Ok(())
     }
+}
+
+
+/// stats_cmd: display run stats.
+fn stats_cmd(_user_cmd: &str, mode: &mut Mode) {
+    println!("----------------------------------");
+    println!("Solve time            = {:?} ms", mode.stats_solve_time.as_millis());
+    println!("Solve Iterations      = {}", mode.solve_iterations);
+    println!("Nodes Created         = {}", mode.stats_nodes_created);
+    println!("Nodes Expanded        = {}", mode.stats_nodes_expanded);
+    println!("Inferences Processed  = {}", mode.stats_inferences_processed);
+    println!("Merges performed      = {}", mode.stats_merges_performed);
+    println!("Tuples compared       = {}", mode.stats_tuples_compared);
+    println!("Avg. Join Size        = {}", mode.stats_avg_join_size);
+    println!("Deepest Query         = {}", mode.deepest_query);
 }
 
 
@@ -276,7 +330,7 @@ pub enum Com<'a> {
     Basic(fn()),
     Display(fn(&FactBase)),
     Standard(fn(&'a str, &mut FactBase, &mut Mode) -> Result <(), String>),
-    SetMode(fn(&mut Mode)),
+    SetMode(fn(&'a str, &mut Mode)),
     Input(fn(&'a str, &mut FactBase, &mut Mode, &mut QueryReturn) -> Result <(), String>),
     Query(fn(&'a str, &mut FactBase, &mut Mode) -> QueryResult),
     QR(fn(&QueryReturn)),
@@ -303,9 +357,10 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "$",       desc: "$[olve] <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
         Cmd { name: "assert",  desc: "a[ssert]<data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
         Cmd { name: "result",  desc: "r[esult]      ", func: QR(result_cmd),     help: "Display the last query result <data>", },
-        Cmd { name: "stats",   desc: "st[ats]       ", func: Basic(no_cmd),      help: "display solve statistics", },
+        Cmd { name: "stats",   desc: "st[ats]       ", func: SetMode(stats_cmd), help: "display solve statistics", },
         Cmd { name: "trace",   desc: "t[race]       ", func: Basic(no_cmd),      help: "Toggle tracing level", },
-        Cmd { name: "verbose", desc: "v[erbose]     ", func: SetMode(verb_cmd),  help: "Toggle verbose mode", },
+        Cmd { name: "max",     desc: "m[ax] <9999>  ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
+        Cmd { name: "verbose", desc: "v[erbose]<on> ", func: SetMode(verb_cmd),  help: "Toggle verbose mode, or set \"on\" or \"off\"", },
         Cmd { name: "syntax",  desc: "sy[ntax]      ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
         Cmd { name: "exit",    desc: "e[xit]        ", func: Basic(exit_cmd),    help: "Exit the program", },
         Cmd { name: "#",       desc: "#             ", func: Basic(no_cmd),      help: "Comment.", },
@@ -360,7 +415,9 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Some(c) if c.name == "help"   => {println!("{}", format_help(cmd_table)); Ok(None)},
         Some(c) => match c.func {
             Basic(func)        => { func(); Ok(None) }
-            SetMode(func)  => { func(mode); Ok(None) }
+            SetMode(func)  => {
+                let user_cmd = my_strip_prefix(user_cmd, c.name);
+                func(user_cmd, mode); Ok(None) }
             Display(func) => { func(factbase); Ok(None) }
             Standard(func)   => {
                 let user_cmd = my_strip_prefix(user_cmd, c.name);
@@ -397,11 +454,24 @@ fn main() {
     let mut factbase = FactBase::new();
     let mut mode = Mode::new();
     let mut last_result = QueryReturn::new();
-
-    // Main command loop ...
     let mut input_string = String::new();
+
+    if let Some(x) = env::args().collect::<Vec<String>>().get(1) {
+        input_string = "input ".to_string() + x;
+        match process_cmd(&input_string, &mut factbase, &mut mode, &mut last_result) {
+            Ok(val) => {
+                if let Some(qr) = val {
+                    last_result = qr
+                }
+            }
+            Err(e) => { println!("{}", e) }
+        }
+    }
+
+    input_string.clear();
     loop {
         print!("{}", PROMPT);
+
         io::stdout().flush().unwrap();
         io::stdin().read_line(&mut input_string)
             .expect("Failed to read line.");

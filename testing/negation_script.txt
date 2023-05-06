@@ -1,5 +1,4 @@
 # negation.txt -- exercise negations in the query engine
-
 l testing/negation_fact_base.txt
 ?person(=emei)
 assert true:emei:
@@ -22,9 +21,9 @@ assert false:
 ?!being(=e)
 assert true:
 ?being(x)
-assert true:emei:roberto:zoey:steven:
+assert true:emei:roberto:steven:zoey:
 ?!being(x)
-assert false:emei:roberto:zoey:steven:
+assert false:emei:roberto:steven:zoey:
 ?not_being(=emei)
 assert false:emei:
 ?!not_being(=emei)
@@ -34,9 +33,9 @@ assert true:
 ?!not_being(=d)
 assert false:
 ?not_being(x)
-assert false:emei:roberto:zoey:steven:
+assert false:emei:roberto:steven:zoey:
 ?!not_being(x)
-assert true:emei:roberto:zoey:steven:
+assert true:emei:roberto:steven:zoey:
 ?youth(=zoey)
 assert true:zoey:
 ?!youth(=zoey)
@@ -46,9 +45,9 @@ assert false:
 ?!youth(=e)
 assert true:
 ?youth(x)
-assert true:zoey:steven:
+assert true:steven:zoey:
 ?!youth(x)
-assert false:zoey:steven:
+assert false:steven:zoey:
 ?old(=roberto)
 assert true:roberto:
 ?!old(=roberto)
@@ -66,6 +65,6 @@ assert false:
 ?!sick(x)
 assert true:
 ?healthy(x)
-assert true:emei:roberto:zoey:steven:
+assert true:emei:roberto:steven:zoey:
 ?pickup(x,y)
 assert true:b1,key1:
