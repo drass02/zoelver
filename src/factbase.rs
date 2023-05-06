@@ -185,6 +185,7 @@ impl Function {
 
     /// make_from_map: map condition argument values back to function arguments.
     fn make_from_map(&self, from_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
+        // todo: make from maps-- flag maps which don't include all the from arguments as needing dedup
         let mut arg_map: Vec<Option<usize>> = vec![];
         for term_arg in &self.term.arguments {
             arg_map.push(from_arguments.iter().position(|a| a == term_arg));
@@ -210,11 +211,13 @@ impl Function {
         let mut current_arguments = self.conditions[0].term.arguments.clone();
         let mut next_arguments: Vec<Argument> = self.conditions[0].term.arguments.clone();
 
+        // generate merge_map
         for cx in 1..self.conditions.len() {
             let current_condition = &self.conditions[cx];
             let mut merge_map: Vec<Option<usize>> = vec![];
             for arg in &current_condition.term.arguments {
                 merge_map.push(current_arguments.iter().position(|a| a == arg));
+                // for negations, include in next argument only if it wasn't there.
                 if !self.conditions[cx].is_negation() {
                     if let Some(None) = merge_map.last() {
                         next_arguments.push(*arg);

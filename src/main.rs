@@ -1,4 +1,6 @@
 // Zoelver main
+// todo implement a max command
+// todo implement argumentless fact
 // todo select whether the goal query should be tested on node creation or selection.
 // todo implement a mechanism to test actions in a test harness.
 // todo write IW
@@ -14,9 +16,11 @@
 // todo prevent literals in facts and assertions
 // todo Optimizations:
 //      -- manage memory allocation for nodes. Do it in minimum blocks.
-//      -- dedup wen dups are created rather than all the time.
-//      -- expand inferences - does it have to be only invariants?
-//      -- solve mode never passes literals to conditions so there is no need for map_goal_values_to. remove it in solve_mode.
+//      -- dedup flag in make_form_arguments: only only when there are argyument in the result that are not in the head term.
+//      -- saw how reversing inferences generate the same list of facts twice. optimize!
+//      -- expand inferences at load time - does it have to be only invariants?
+//      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
+//      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
 //      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
 //      -- recompute inferences and actions for new facts only
 //      -- use capacity when allocating vecs to save on allocations.

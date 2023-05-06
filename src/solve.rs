@@ -163,6 +163,7 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
             return Err(format!("Max solve iterations exceeded."));
         }
     }
+    println!("Solve Iterations: {}", solve_iterations);
     let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
     Ok(sr)
 }

@@ -103,8 +103,8 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
         query_return.values.append(function_return.values.as_mut());
     }
 
-    // fixme: meed a better place to dedup. We should dedup only when dups are created ...
-    dedup(&mut query_return.values);
+    // // fixme: meed a better place to dedup. We should dedup only when dups are created ...
+    // dedup(&mut query_return.values);
 
     if goal.term.is_negation() {
         query_return.status = !query_return.status;
@@ -255,6 +255,7 @@ fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &Q
             new_query_values.push(new_tuple);
         }
     }
+    dedup(&mut new_query_values);
     new_query_values
 }
 

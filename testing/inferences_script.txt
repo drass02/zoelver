@@ -15,7 +15,7 @@ assert true:emei,steven:
 ?student(=emei)
 assert true:emei:
 ?student(x)
-assert true:emei:robbie:zoey:
+assert true:emei:zoey:robbie:
 
 # --- double incorrect literal ---
 ?mother(=emei, =ddd)
@@ -29,13 +29,13 @@ assert true:zoey:nina:
 
 # --- double with variables ---
 ?mother(=emei, x)
-assert true:emei,zoey:emei,steven:
+assert true:emei,steven:emei,zoey:
 ?mother(x, =nina)
 assert true:alice,nina:
 ?mother(=emei, =zoey)
 assert true:emei,zoey:
 ?mother(x, y)
-assert true:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:emei,zoey:emei,steven:fania,roberto:fania,abraham:alice,nina:alice,peter:alice,dana:
+assert true:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:fania,roberto:fania,abraham:emei,steven:emei,zoey:alice,nina:alice,peter:alice,dana:
 
 # --- single condition, single argument
 ?youth(=nina)
@@ -45,7 +45,7 @@ assert true:zoey:nina:
 ?youth(=x)
 assert false:
 ?student(x)
-assert true:emei:robbie:zoey:
+assert true:emei:zoey:robbie:
 
 # --- two independent conditions
 ?young_student(=zoey, =zoey)
@@ -53,15 +53,15 @@ assert true:zoey,zoey:
 ?young_student(=zoey, =robbie)
 assert true:zoey,robbie:
 ?young_student(=zoey, x)
-assert true:zoey,emei:zoey,robbie:zoey,zoey:
+assert true:zoey,emei:zoey,zoey:zoey,robbie:
 ?young_student(x, =emei)
 assert true:zoey,emei:nina,emei:
 ?young_student(x, y)
-assert true:zoey,emei:zoey,robbie:zoey,zoey:nina,emei:nina,robbie:nina,zoey:
+assert true:zoey,emei:zoey,zoey:zoey,robbie:nina,emei:nina,zoey:nina,robbie:
 
 # --- two dependent conditions ---
 ?young_student(=zoey,x)
-assert true:zoey,emei:zoey,robbie:zoey,zoey:
+assert true:zoey,emei:zoey,zoey:zoey,robbie:
 ?young_student(=emei,x)
 assert false:
 ?young_student(x, =nina)
@@ -71,11 +71,11 @@ assert true:zoey,robbie:nina,robbie:
 
 # --- two argument condition into assert single argument term ---
 ?is_mother(=emei)
-assert true:emei:
+assert true:emei:emei:
 ?is_mother(=nina)
 assert false:
 ?is_mother(x)
-assert true:wendy:judith:emei:fania:alice:
+assert true:wendy:wendy:judith:judith:judith:fania:fania:emei:emei:alice:alice:alice:
 
 
 # --- inverting relationship ---
@@ -86,9 +86,9 @@ assert true:chris,wendy:rachel,wendy:
 ?child(=peter, x)
 assert true:peter,simon:peter,alice:
 ?child(=steven,y)
-assert true:steven,emei:steven,roberto:
+assert true:steven,roberto:steven,emei:
 ?child(x,y)
-assert true:chris,wendy:chris,andrew:rachel,wendy:rachel,andrew:simon,judith:simon,ruyong:andrew,judith:andrew,ruyong:emei,judith:emei,ruyong:roberto,fania:abraham,fania:zoey,emei:zoey,roberto:nina,simon:nina,alice:steven,emei:steven,roberto:peter,simon:peter,alice:dana,simon:dana,alice:
+assert true:steven,roberto:zoey,roberto:chris,andrew:rachel,andrew:nina,simon:peter,simon:dana,simon:simon,ruyong:andrew,ruyong:emei,ruyong:chris,wendy:rachel,wendy:simon,judith:andrew,judith:emei,judith:roberto,fania:abraham,fania:steven,emei:zoey,emei:nina,alice:peter,alice:dana,alice:
 
 # --- restricting condition ---
 ?mother_of_young(x)
@@ -102,11 +102,11 @@ assert false:
 ?student_mother(x, y)
 assert true:emei,zoey:
 ?parent(x, y)
-assert true:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:simon,nina:simon,peter:simon,dana:andrew,chris:andrew,rachel:emei,zoey:emei,steven:fania,roberto:fania,abraham:roberto,zoey:roberto,steven:alice,nina:alice,peter:alice,dana:ruyong,simon:ruyong,andrew:ruyong,emei:
+assert true:roberto,steven:roberto,zoey:andrew,chris:andrew,rachel:simon,nina:simon,peter:simon,dana:ruyong,simon:ruyong,andrew:ruyong,emei:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:fania,roberto:fania,abraham:emei,steven:emei,zoey:alice,nina:alice,peter:alice,dana:
 
 # --- dual connecting conditions ---
 ?parent(=roberto, x)
-assert true:roberto,zoey:roberto,steven:
+assert true:roberto,steven:roberto,zoey:
 ?parent(x, =dana)
 assert true:simon,dana:alice,dana:
 
@@ -118,22 +118,22 @@ assert true:emei,roberto:
 ?married(=roberto, x)
 assert true:roberto,emei:
 ?grandmother(=judith, x)
-assert true:judith,chris:judith,rachel:judith,zoey:judith,nina:judith,steven:judith,peter:judith,dana:
+assert true:judith,nina:judith,peter:judith,dana:judith,chris:judith,rachel:judith,steven:judith,zoey:
 ?grandmother(x, =steven)
 assert true:judith,steven:fania,steven:
 ?grandmother(=ruyong, x)
 assert false:
 ?grandparent(=ruyong, x)
-assert true:ruyong,chris:ruyong,rachel:ruyong,zoey:ruyong,nina:ruyong,steven:ruyong,peter:ruyong,dana:
+assert true:ruyong,nina:ruyong,peter:ruyong,dana:ruyong,chris:ruyong,rachel:ruyong,steven:ruyong,zoey:
 ?sibling(=peter, x)
 assert true:peter,nina:peter,peter:peter,dana:
 ?sibling(x, =emei)
 assert true:simon,emei:andrew,emei:emei,emei:
 ?inlaw(=roberto, x)
-assert true:roberto,judith:roberto,ruyong:
+assert true:roberto,ruyong:roberto,judith:
 ?inlaw(x,y)
-assert true:wendy,judith:wendy,ruyong:emei,fania:roberto,judith:roberto,ruyong:alice,judith:alice,ruyong:catherine,fania:
+assert true:emei,fania:catherine,fania:wendy,ruyong:wendy,judith:alice,ruyong:alice,judith:roberto,ruyong:roberto,judith:
 ?cousin(=rachel, x)
-assert true:rachel,chris:rachel,rachel:rachel,zoey:rachel,nina:rachel,steven:rachel,peter:rachel,dana:
+assert true:rachel,nina:rachel,peter:rachel,dana:rachel,chris:rachel,rachel:rachel,steven:rachel,zoey:rachel,nina:rachel,peter:rachel,dana:rachel,chris:rachel,rachel:rachel,steven:rachel,zoey:
 ?unlock(x,y)
 assert true:c2,c1:
