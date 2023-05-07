@@ -111,13 +111,14 @@ impl SolveNode {
         Ok(None)
     }
     /// get_history: return the history of the node
-    fn get_history(&self, node_list: &Vec<SolveNode>) -> Vec<Term> {
+    fn get_history(&self, node_list: &Vec<SolveNode>) -> Vec<(usize, Term)> {
         if self.id == 0 {
             vec![]
         } else {
             let mut history = node_list[self.parent].get_history(&node_list);
-            history.push(Term::new(self.history.0.name, false,
-                               self.history.1.iter().map(|s| Argument::new(*s,false)).collect()));
+            let t = Term::new(self.history.0.name, false,
+                          self.history.1.iter().map(|s| Argument::new(*s,false)).collect());
+            history.push((self.id, t) );
             history
         }
     }
@@ -126,7 +127,7 @@ impl SolveNode {
 pub(crate) type SolveResult = Result<SolveReturn, String>;
 pub(crate) struct SolveReturn {
     pub(crate) qr: QueryReturn,
-    pub(crate) history: Vec<Term>
+    pub(crate) history: Vec<(usize, Term)>
 }
 
 /// solve: solve for <goal> using factbase
