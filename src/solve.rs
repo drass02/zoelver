@@ -43,6 +43,7 @@ impl SolveNode {
     fn is_empty(&self) -> bool {
         self.valid_actions.is_empty()
     }
+
     fn eval(&mut self, factbase: &FactBase, mode: &mut Mode) -> Result<(), String>{
         for function in &factbase.actions.list {
             let qr = eval_inference(function, function, factbase, mode)?;
@@ -172,11 +173,11 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
             /* -------------------- */
             if node_is_novel {
                 new_nodes.push_back(new_node);
-            } else if mode.verbose {
-                mode.stats_nodes_pruned += 1;
-                println!("Prune {}", new_node)
             } else {
                 mode.stats_nodes_pruned += 1;
+                if mode.verbose {
+                    println!("Prune {}", new_node)
+                }
             }
         } else if new_nodes.is_empty() {
             // todo: investigate why history is all whacky upon restart
@@ -187,7 +188,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                 new_nodes = VecDeque::with_capacity(10);
                 used_nodes = Vec::with_capacity(50);
                 if mode.verbose {
-                    println!("\nEntering novelty 2 search")
+                    println!("\nEntering novelty 2 search ----------------------------")
                 }
             } else {
                 return Err(format!("I tried everything and nothing worked. I give up ..."));

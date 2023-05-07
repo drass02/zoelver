@@ -49,7 +49,7 @@ mod symbol;
 mod novelty;
 
 const NAME: &str = "Zoelver";
-const VERSION: &str = "v0.1";
+const VERSION: &str = "v0.2";
 const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
@@ -278,8 +278,8 @@ fn solve_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryR
     let sr = solve(&goal, factbase, mode)?;
     print!("{} = {}", goal, sr.qr);
     println!("Solution:");
-    for term in sr.history {
-        println!("{}", term);
+    for (id, term) in sr.history {
+        println!("[{}] {}", id, term);
     }
     Ok(sr.qr)
 }
