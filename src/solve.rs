@@ -202,6 +202,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
     let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
     Ok(sr)
 }
+
 fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
     if node.id == 0 {
         vec![]
