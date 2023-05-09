@@ -34,7 +34,7 @@ impl Ord for Symbol {
         } else {
             let s1 = self.as_str();
             let s2 = other.as_str();
-            s1.cmp(s2)
+            str::cmp(s1,s2)
         }
     }
 }

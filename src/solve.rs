@@ -112,13 +112,14 @@ impl SolveNode {
         Ok(None)
     }
     /// get_history: return the history of the node
-    fn get_history(&self, node_list: &Vec<SolveNode>) -> Vec<Term> {
+    fn get_history(&self, node_list: &Vec<SolveNode>) -> Vec<(usize, Term)> {
         if self.id == 0 {
             vec![]
         } else {
             let mut history = node_list[self.parent].get_history(&node_list);
-            history.push(Term::new(self.history.0.name, false,
-                               self.history.1.iter().map(|s| Argument::new(*s,false)).collect()));
+            let term = Term::new(self.history.0.name, false,
+                             self.history.1.iter().map(|s| Argument::new(*s,false)).collect());
+            history.push( (self.id, term) );
             history
         }
     }
@@ -127,7 +128,7 @@ impl SolveNode {
 pub(crate) type SolveResult = Result<SolveReturn, String>;
 pub(crate) struct SolveReturn {
     pub(crate) qr: QueryReturn,
-    pub(crate) history: Vec<Term>
+    pub(crate) history: Vec<(usize, Term)>
 }
 
 /// solve: solve for <goal> using factbase
@@ -168,9 +169,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                 node = new_node;
                 break
             }
-            /* ---------IW--------- */
             let node_is_novel = nov.digest(new_node.changes.clone(), new_node.facts.clone()); //todo: no clone
-            /* -------------------- */
             if node_is_novel {
                 new_nodes.push_back(new_node);
             } else {
@@ -179,8 +178,9 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                     println!("Prune {}", new_node)
                 }
             }
+        // no actions left on the current node --
+        // if no other nodes to process, restart the process with another strategy or give up
         } else if new_nodes.is_empty() {
-            // todo: investigate why history is all whacky upon restart
             if !nov.is_novelty_two(){
                 nov.set_novelty_two();
                 node = root.clone();
@@ -194,6 +194,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                 mode.set_query_stats(query_mode);
                 return Err(format!("I tried everything and nothing worked. I give up ..."));
             }
+        // Select a new node to process.
         } else {
             used_nodes.push(node.clone()); // todo eliminate clone()
             node = new_nodes.pop_front().unwrap();

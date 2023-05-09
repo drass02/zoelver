@@ -15,6 +15,7 @@ move(from, to): can_move(from, to), !risky(from, to) > !heroat(from), heroat(to)
 drop(room, key): holding(key), heroat(room) > keyat(key, room), armfree(), !holding(key)
 clean(room): messy(room) > !messy(room)
 
+# Predicates
 corridor(a2, b2)
 corridor(b2, c2)
 corridor(c2, d2)
@@ -41,11 +42,11 @@ lockcolor(c2, c1, rainbow)
 
 locked(b3, b4)
 lockcolor(b3, b4, red)
-#risky(b3, b4)
+%risky(b3, b4)
 
 locked(b4, c4)
 lockcolor(b4, c4, red)
-#risky(b4, c4)
+%risky(b4, c4)
 
 locked(c4, d4)
 lockcolor(c4, d4, yellow)
@@ -53,7 +54,7 @@ lockcolor(c4, d4, yellow)
 locked(c2, d2)
 lockcolor(c2, d2, purple)
 
-# Starting state
+# Starting State
 heroat(a2)
 armfree()
 treasureat(c1)
