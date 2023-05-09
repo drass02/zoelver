@@ -143,15 +143,15 @@ pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -
 fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
     let mut query_mode = Mode { verbose: false, ..*mode };
     let mut fbase = factbase.clone();   // todo eliminate clone()
-    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(mode.capacity_new_nodes);
-    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(mode.capacity_used_nodes);
+    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
+    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
     mode.solve_iterations = 0;
     let root = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone(), vec![]);
     let mut node = root.clone();
     node.eval(&fbase, &mut query_mode)?;
 
     /* ---------IW--------- */
-    let mut nov = novelty::Novelty::new(mode.capacity_iw_atoms, mode.capacity_iw_pairs);
+    let mut nov = novelty::Novelty::new(1000, 1000);
     /* -------------------- */
 
     let mut qr = query(goal, &fbase, &mut query_mode)?;
@@ -185,8 +185,8 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                 nov.set_novelty_two();
                 node = root.clone();
                 node.eval(&factbase, &mut query_mode)?;
-                new_nodes = VecDeque::with_capacity(mode.capacity_new_nodes);
-                used_nodes = Vec::with_capacity(mode.capacity_used_nodes);
+                new_nodes = VecDeque::with_capacity(10);
+                used_nodes = Vec::with_capacity(50);
                 if mode.verbose {
                     println!("\nEntering novelty 2 search ----------------------------")
                 }
@@ -222,6 +222,9 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
     mode.set_query_stats(query_mode);
     Ok(sr)
 }
+
+
+
 fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
     if node.id == 0 {
         vec![]
@@ -231,6 +234,8 @@ fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
         ids
     }
 }
+
+
 /// breadth first search
 fn bfs_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
     let mut query_mode = Mode { verbose: false, ..*mode };

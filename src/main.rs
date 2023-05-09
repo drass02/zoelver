@@ -1,34 +1,23 @@
 // Zoelver main
-// todo write IW
 // todo select whether the goal query should be tested on node creation or selection.
-// todo enable profiling:
-//      -- implement a command to measure the elapsed time for a solve query and various stats:
-//              solve nodes created, inferences evaluated, condition merged, tuples compared.
-// todo implement a mechanism to test actions in a test harness.
-// todo think about how solve strategies can be selected on the fly ... maybe through a command
-// todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
 // todo test with gripper problem in iCloud/slowver/image
 // todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
 // todo prevent literals in facts and assertions
-// todo Optimizations:
-//      -- manage memory allocation for nodes. Do it in minimum blocks.
+// todo Potential Optimizations:
 //      -- dedup flag in make_form_arguments: only only when there are argyument in the result that are not in the head term.
-//      -- saw how reversing inferences generate the same list of facts twice. optimize!
-//      -- expand inferences at load time - does it have to be only invariants?
+//      -- reversing inferences [ie. cor(from, to) = cor(to, from)] generate the same list of facts twice. optimize!
 //      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
 //      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
 //      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
-//      -- recompute inferences and actions for new facts only
-//      -- use capacity when allocating vecs to save on allocations.
+//      -- recompute inferences and actions for new facts only ...
+//      -- use capacity whenever possible.
 //      -- hash tables for factbase lookup
 //      -- hash joins
-//      -- for IW, determine novel based on new facts only
 //      -- multi-threading solve strategies
 //      -- Early exit from inferences if affirmative condition with arguments required for the function is false
 //      -- Early exit from inference if there are no affirmative values for negated conditions
 //      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
 //      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ? for queries only, so not important.
-//      -- use Symbol for arguments in facts to avoid using 'is_literal'.
 
 
 use std::{env, fmt, fs, io, process, time};
