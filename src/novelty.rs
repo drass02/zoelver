@@ -12,9 +12,9 @@ pub(crate) struct Novelty {
 }
 
 impl Novelty{
-    pub(crate) fn new() -> Self{
-        let atoms_seen = HashSet::new();
-        let pairs_seen = HashSet::new();
+    pub(crate) fn new(capacity_atoms: usize, capacity_pairs: usize) -> Self{
+        let atoms_seen = HashSet::with_capacity(capacity_atoms);
+        let pairs_seen = HashSet::with_capacity(capacity_pairs);
         Self {atoms_seen, pairs_seen, n_two: false}
     }
 
@@ -51,6 +51,7 @@ impl Novelty{
                 nov |= fwd_is_nov | rev_is_nov;
             }
         }
+        // println!("atoms = {}, pairs = {}, ", self.atoms_seen.len(), self.pairs_seen.len());
         nov
     }
 

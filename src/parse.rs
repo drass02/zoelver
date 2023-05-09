@@ -11,7 +11,7 @@ pub fn parse_string_to_factbase(contents: String, mode: &Mode) -> Result<FactBas
             println!("{}: {}", n, l);
         }
         let line: String = l.split_whitespace().collect();
-        if line.starts_with('#') || line.len() == 0 {
+        if line.starts_with('#') || line.len() == 0 || line.starts_with('%') {
             continue;
         }
         let function = match parse_function(line) {
