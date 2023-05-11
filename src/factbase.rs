@@ -3,7 +3,6 @@
 use std::fmt;
 use std::fmt::{Formatter};
 use crate::symbol::Symbol;
-use crate::Mode;
 
 /// Argument
 #[derive(PartialEq, Eq, Debug, Clone, Copy, Hash)]
@@ -133,7 +132,7 @@ impl Function {
         self.assertions.len() != 0
     }
     #[inline]
-    fn is_match(&self, other: &Self) -> bool {
+    pub(crate) fn is_match(&self, other: &Self) -> bool {
         self.term.name == other.term.name && self.term.arguments.len() == other.term.arguments.len()
     }
 
@@ -294,32 +293,6 @@ impl FactBase {
     #[inline]
     pub(crate) fn new() -> FactBase {
         Self { facts:FunctionList::new(), inferences:FunctionList::new(), actions:FunctionList::new() }
-    }
-    #[inline]
-    pub(crate) fn find(&self, other:&Function, mode: &Mode) -> Vec<&Function> {
-        let mut list:Vec<&Function> = vec![];
-        if mode.query_facts {
-            for function in &self.facts.list {
-                if function.is_match(other) {
-                    list.push(function);
-                }
-            }
-        }
-        if mode.query_inferences {
-            for function in &self.inferences.list {
-                if function.is_match(other) {
-                    list.push(function);
-                }
-            }
-        }
-        // if mode.query_actions {
-        //     for function in &self.actions.list {
-        //         if function == other {
-        //             list.push(function);
-        //         }
-        //     }
-        // }
-        list
     }
 }
 impl fmt::Display for FactBase {

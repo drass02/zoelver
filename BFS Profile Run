@@ -1,0 +1,186 @@
+/home/roberto/.cargo/bin/cargo run --color=always --release
+    Finished release [optimized + debuginfo] target(s) in 0.01s
+     Running `target/release/zoelver`
+Zoelver 0.2.0 - An endearingly slow solver seeking to improve.
+>l
+Factbase loaded ok.
+>strat bfs
+Strategy = bfs
+>$goal(x)
+Max solve iterations exceeded.
+>st
+----------------------------------
+Solve Strategy        = bfs
+Solve Time            = 13271ms
+Solve Iterations      = 1000001
+Nodes Created         = 746156
+Per Node              = 0.018ms
+Nodes Pruned          = 0%
+Nodes Expanded        = 34%
+Inferences Processed  = 3538463
+Merges performed      = 3284617
+Tuples compared       = 18954090
+Avg. Join Size        = 1.0255984
+Deepest Query         = 2
+----------------------------------
+>$goal(x)
+Max solve iterations exceeded.
+>st
+----------------------------------
+Solve Strategy        = bfs
+Solve Time            = 12625ms
+Solve Iterations      = 1000001
+Nodes Created         = 746156
+Per Node              = 0.017ms
+Nodes Pruned          = 0%
+Nodes Expanded        = 68%
+Inferences Processed  = 3538463
+Merges performed      = 3284617
+Tuples compared       = 18954090
+Avg. Join Size        = 1.0255984
+Deepest Query         = 2
+----------------------------------
+>s
+Zoelver Factbase
+----------------
+corridor(a2, b2)
+corridor(b2, c2)
+corridor(c2, d2)
+corridor(c2, c1)
+corridor(b2, b3)
+corridor(b3, b4)
+corridor(c2, c3)
+corridor(c3, c4)
+corridor(c3, b3)
+corridor(c4, b4)
+corridor(c4, d4)
+keyat(key1, b2)
+keycolor(key1, red)
+keyat(key2, b4)
+keycolor(key2, yellow)
+keyat(key3, d2)
+keycolor(key3, rainbow)
+keyat(key4, d4)
+keycolor(key4, purple)
+locked(c2, c1)
+lockcolor(c2, c1, rainbow)
+locked(b3, b4)
+lockcolor(b3, b4, red)
+locked(b4, c4)
+lockcolor(b4, c4, red)
+locked(c4, d4)
+lockcolor(c4, d4, yellow)
+locked(c2, d2)
+lockcolor(c2, d2, purple)
+heroat(a2)
+armfree()
+treasureat(c1)
+corridor(from, to): corridor(to, from)
+locked(from, to): locked(to, from)
+risky(from, to): risky(to, from)
+lockcolor(from, to, color): lockcolor(to, from, color)
+can_move(from, to): heroat(from), corridor(from, to), !locked(from, to)
+goal(room): heroat(room), treasureat(room)
+unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color)
+    > !locked(from, to), !locked(to, from)
+pickup(room, key): heroat(room), keyat(key, room), armfree()
+    > !keyat(key, room), !armfree(), holding(key)
+move(from, to): can_move(from, to), !risky(from, to)
+    > !heroat(from), heroat(to)
+drop(room, key): holding(key), heroat(room)
+    > keyat(key, room), armfree(), !holding(key)
+clean(room): messy(room)
+    > !messy(room)
+>
+
+
+
+debug:  used_nodes.push(node.clone()); // todo eliminate clone()
+/home/roberto/.cargo/bin/cargo run --color=always --release
+    Finished release [optimized + debuginfo] target(s) in 0.01s
+     Running `target/release/zoelver`
+Zoelver 0.2.0 - An endearingly slow solver seeking to improve.
+>l
+Factbase loaded ok.
+>strat bfs
+Strategy = bfs
+>$goal(x)
+Max solve iterations exceeded.
+>st
+----------------------------------
+Solve Strategy        = bfs
+Solve Time            = 6370ms
+Solve Iterations      = 500001
+Nodes Created         = 376392
+Per Node              = 0.017ms
+Nodes Pruned          = 0%
+Nodes Expanded        = 32%
+Inferences Processed  = 1736103
+Merges performed      = 1612493
+Tuples compared       = 9467726
+Avg. Join Size        = 1.0095845
+Deepest Query         = 2
+----------------------------------
+>$goal(x)
+Max solve iterations exceeded.
+>st
+----------------------------------
+Solve Strategy        = bfs
+Solve Time            = 6308ms
+Solve Iterations      = 500001
+Nodes Created         = 376392
+Per Node              = 0.017ms
+Nodes Pruned          = 0%
+Nodes Expanded        = 65%
+Inferences Processed  = 1736103
+Merges performed      = 1612493
+Tuples compared       = 9467726
+Avg. Join Size        = 1.0095845
+Deepest Query         = 2
+----------------------------------
+>
+
+debug:  used_nodes.push(node); // todo eliminate clone()
+/home/roberto/.cargo/bin/cargo run --color=always --release
+    Finished release [optimized + debuginfo] target(s) in 0.01s
+     Running `target/release/zoelver`
+Zoelver 0.2.0 - An endearingly slow solver seeking to improve.
+>l
+Factbase loaded ok.
+>strat bfs
+Strategy = bfs
+>$goal(x)
+Max solve iterations exceeded.
+>st
+----------------------------------
+Solve Strategy        = bfs
+Solve Time            = 5980ms
+Solve Iterations      = 500001
+Nodes Created         = 376392
+Per Node              = 0.016ms
+Nodes Pruned          = 0%
+Nodes Expanded        = 32%
+Inferences Processed  = 1736103
+Merges performed      = 1612493
+Tuples compared       = 9467726
+Avg. Join Size        = 1.0095845
+Deepest Query         = 2
+----------------------------------
+>$goal(x)
+Max solve iterations exceeded.
+>st
+----------------------------------
+Solve Strategy        = bfs
+Solve Time            = 5591ms
+Solve Iterations      = 500001
+Nodes Created         = 376392
+Per Node              = 0.015ms
+Nodes Pruned          = 0%
+Nodes Expanded        = 65%
+Inferences Processed  = 1736103
+Merges performed      = 1612493
+Tuples compared       = 9467726
+Avg. Join Size        = 1.0095845
+Deepest Query         = 2
+----------------------------------
+>

@@ -3,7 +3,7 @@
 use std::fmt;
 use std::fmt::Formatter;
 use crate::symbol::Symbol;
-use crate::factbase::{Argument, Condition, FactBase, Function, Term};
+use crate::factbase::{Argument, Condition, Function, FunctionList, Term};
 use crate::Mode;
 
 pub(crate) type ValTuple = Vec<Symbol>;
@@ -68,16 +68,21 @@ impl fmt::Display for QueryReturn {
 
 
 /// query: execute query of <goal> on <factbase>.
-pub(crate) fn query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
+pub(crate) fn query(goal: &Function,
+                    facts: &FunctionList,
+                    inferences: &FunctionList,
+                    actions: &FunctionList, mode: &mut Mode) -> QueryResult {
     mode.deepest_query = 0;
     mode.query_level = 0;
-    _query(goal, factbase, mode)
+    _query(goal, facts, inferences, actions, mode)
 }
 
 
 /// _query: recursive entry point for query, same as above.
-fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
-    // some housekeeping
+fn _query(goal: &Function,
+          facts: &FunctionList,
+          inferences: &FunctionList,
+          actions: &FunctionList, mode: &mut Mode) -> QueryResult {
     if mode.verbose {
         println!("{}query: {}", "..".repeat(mode.query_level as usize), goal);
     }
@@ -90,13 +95,13 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
     }
 
     // evaluate pre-condition functions
-    let functions = factbase.find(&goal, mode);
+    let functions = find(facts, inferences, actions, &goal, mode);
     let mut query_return: QueryReturn = QueryReturn { status: false, values: vec![] };
     for function in functions {
         let mut function_return = if function.is_fact() {
-            eval_fact(goal, function, factbase)?
+            eval_fact(goal, function)?
         } else {
-            eval_inference(goal, function, factbase, mode)?
+            eval_inference(goal, function, facts, inferences, actions, mode)?
         };
         // append the results of each function to QueryReturn with OR for status
         query_return.status  = query_return.status || function_return.status;
@@ -118,9 +123,13 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
 }
 
 
+
 #[inline]
 /// eval_inference: evaluate dependent conditions through recursive calls, return results
-pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
+pub(crate) fn eval_inference(goal: &Function, function: &Function,
+                             facts: &FunctionList,
+                             inferences: &FunctionList,
+                             actions: &FunctionList, mode: &mut Mode) -> QueryResult {
     let mut prior_is_negation = false;
     let mut inference_return:QueryReturn = QueryReturn { status: true, values: vec![] };
     let mut mode_facts_only = Mode {
@@ -131,9 +140,9 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &Fa
     for (cx, condition) in &mut function.conditions.iter().enumerate() {
         let new_goal:Function = bind_goal_values_to(goal, condition);
         let condition_return = if goal.term.name == condition.term.name { // use facts only for self-references
-             _query(&new_goal, &factbase, &mut mode_facts_only)?
+             _query(&new_goal, facts, inferences, actions, &mut mode_facts_only)?
         } else {
-             _query(&new_goal, &factbase, mode)?
+             _query(&new_goal, facts, inferences, actions, mode)?
         };
 
         if cx > 0 {
@@ -148,6 +157,7 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &Fa
             inference_return.status = condition_return.status;
         }
     }
+
     inference_return.values = bind_goal_values_from(goal, &function.conditions[0], &inference_return);
     // inference_return.status = !inference_return.values.is_empty();
     mode.stats_inferences_processed += 1;
@@ -208,7 +218,7 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
 
 #[inline]
 /// eval_fact: Returns values for fact. Status will be false if any literal values in the goal do not match those in the fact.
-fn eval_fact(goal: &Function, function: &Function, _factbase: &FactBase) -> QueryResult {
+fn eval_fact(goal: &Function, function: &Function) -> QueryResult {
     let mut values: ValTuple = Vec::with_capacity(goal.term.arguments.len());
     for (ax, arg) in goal.term.arguments.iter().enumerate() {
         if arg.is_literal() && (arg.name != function.term.arguments[ax].name) {
@@ -275,5 +285,3 @@ fn dedup(values: &mut Vec<ValTuple>) {
     values.sort();
     values.dedup();
 }
-
-

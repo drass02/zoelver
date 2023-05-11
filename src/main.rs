@@ -1,16 +1,20 @@
 // Zoelver main
-// todo select whether the goal query should be tested on node creation or selection.
-// todo test with gripper problem in iCloud/slowver/image
-// todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
-// todo prevent literals in facts and assertions
+// completed: eliminated clone when pushing node into used_node list.
+// completed: eliminated clone of fact list when querying nodes by breaking up factbase
+// completed: tried pushing only node headers into used_nodes but it didn't improve things.
 // todo Potential Optimizations:
+//      -- priority items:
+//          -- eliminate/reduce clone of fact_list in apply_asserts. Could be done by making a fact list in node a single vector.
+//          -- eliminate/reduce clone of func.term onto 'changes' in apply_assets.
+//          -- merge_results() = 10%, find() - 10%.
+//          -- remove clones in IW
+//      -- make a master list of functions and refer to them by index only. Therefore we'll have much smaller data structures.
 //      -- dedup flag in make_form_arguments: only only when there are argyument in the result that are not in the head term.
 //      -- reversing inferences [ie. cor(from, to) = cor(to, from)] generate the same list of facts twice. optimize!
 //      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
 //      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
 //      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
 //      -- recompute inferences and actions for new facts only ...
-//      -- use capacity whenever possible.
 //      -- hash tables for factbase lookup
 //      -- hash joins
 //      -- multi-threading solve strategies
@@ -18,9 +22,14 @@
 //      -- Early exit from inference if there are no affirmative values for negated conditions
 //      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
 //      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ? for queries only, so not important.
+// todo select whether the goal query should be tested on node creation or selection.
+// todo test with gripper problem in iCloud/slowver/image
+// todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
+// todo prevent literals in facts and assertions
 
 
-use std::{env, fmt, fs, io, process, time};
+
+use std::{env, fmt, fs, io, process};
 use std::io::Write;
 use std::fmt::{Formatter, Write as FmtWrite};
 use std::time::{Duration};
@@ -42,7 +51,7 @@ const VERSION: Option<&str> = option_env!("CARGO_PKG_VERSION");
 const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
-const MAX_SOLVE_ITERATIONS: u32 = 1_000_000;
+const MAX_SOLVE_ITERATIONS: u32 = 500_000;
 
 #[derive(Copy, Clone)]
 enum SolveStrategy {
@@ -66,6 +75,7 @@ pub struct Mode {
     // log: u32
     query_facts: bool,          // include facts in query searches
     query_inferences: bool,     // include inferences in query searches
+    query_actions: bool,
     query_level: u32,           // current query level
     deepest_query: u32,         // deepest query executed
     max_query_level: u32,       // maximum allowed query depth
@@ -91,12 +101,13 @@ impl Mode {
             verbose: false,
             query_facts: true,
             query_inferences: true,
+            query_actions: false,
             query_level: 0,
             deepest_query: 0,
             max_query_level: MAX_QUERY_LEVEL,
             solve_strategy: SolveStrategy::IW,
-            capacity_new_nodes: 1000,
-            capacity_used_nodes: 1000,
+            capacity_new_nodes: 10,
+            capacity_used_nodes: 50,
             capacity_iw_atoms: 1000,
             capacity_iw_pairs: 20000,
             max_solve_iterations: MAX_SOLVE_ITERATIONS,
@@ -114,20 +125,24 @@ impl Mode {
     fn reset_stats(&mut self) {
         self.solve_iterations = 0;
         self.stats_nodes_created = 0;
-        self.stats_nodes_created = 0;
         self.stats_nodes_pruned =  0;
+        self.stats_nodes_expanded =  0;
         self.stats_inferences_processed = 0;
         self.stats_merges_performed = 0;
         self.stats_tuples_compared = 0;
         self.stats_avg_join_size = 0.0;
         self.stats_solve_time = Duration::ZERO;
     }
-    fn set_query_stats(&mut self, other: Mode) {
-        self.stats_inferences_processed = other.stats_inferences_processed;
-        self.stats_merges_performed = other.stats_merges_performed;
-        self.stats_tuples_compared = other.stats_tuples_compared;
-        self.stats_avg_join_size = other.stats_avg_join_size;
-        self.deepest_query = other.deepest_query;
+    fn add_stats(&mut self, other: Mode) {
+        self.solve_iterations += other.solve_iterations;
+        self.stats_nodes_created += other.stats_nodes_created;
+        self.stats_nodes_pruned += other.stats_nodes_pruned;
+        self.stats_nodes_expanded += other.stats_nodes_expanded;
+        self.stats_inferences_processed += other.stats_inferences_processed;
+        self.stats_merges_performed += other.stats_merges_performed;
+        self.stats_tuples_compared += other.stats_tuples_compared;
+        self.stats_avg_join_size += other.stats_avg_join_size;
+        self.deepest_query += other.deepest_query;
     }
 }
 
@@ -285,7 +300,7 @@ fn exit_cmd() {
 }
 
 /// query_cmd: execute query for specified term
-fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> QueryResult {
+fn query_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryResult {
     let function: String = user_cmd.split_whitespace().collect();
     if function.len() == 0 {
         return Err(format!("Expecting <term>."))
@@ -295,7 +310,8 @@ fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Qu
         return Err(format!("Query target must be a <term>."))
     }
     mode.reset_stats();
-    let qr = query(&goal, factbase_ref, mode)?;
+    mode.query_actions = true;
+    let qr = query(&goal, &factbase.facts, &factbase.inferences, &factbase.actions, mode)?;
     if mode.verbose {
         print!("{} = {}", goal, qr);
     } else {
@@ -316,9 +332,7 @@ fn solve_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryR
         return Err(format!("Query target must be a <term>."))
     }
     mode.reset_stats();
-    let start_time = time::Instant::now();
     let sr = solve(&goal, factbase, mode)?;
-    mode.stats_solve_time = start_time.elapsed();
     print!("{} = {}", goal, sr.qr);
     println!("Solution:");
     for (id, term) in sr.history {

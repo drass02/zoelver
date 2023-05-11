@@ -1,7 +1,7 @@
 // solve.rs
 
 use std::collections::VecDeque;
-use std::{fmt};
+use std::{fmt, time};
 use std::fmt::Formatter;
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
 use crate::{Mode, novelty};
@@ -44,9 +44,11 @@ impl SolveNode {
         self.valid_actions.is_empty()
     }
 
-    fn eval(&mut self, factbase: &FactBase, mode: &mut Mode) -> Result<(), String>{
-        for function in &factbase.actions.list {
-            let qr = eval_inference(function, function, factbase, mode)?;
+    fn eval(&mut self,
+            inferences: &FunctionList,
+            actions: &FunctionList, mode: &mut Mode) -> Result<(), String>{
+        for function in &actions.list {
+            let qr = eval_inference(function, function, &self.facts, inferences, actions, mode)?;
             if qr.status {
                 // todo eliminate clones -- maybe just point to the action in the factbase.
                 let action = Action::new(function.term.clone(), qr.values,
@@ -75,9 +77,9 @@ impl SolveNode {
                                                assertion.term.is_negation(), args));
             changes.push(func.term.clone());
             // apply it
-            if func.term.is_negation() { //fixme: .retain() is not working due to partialeq on Function.
+            if func.term.is_negation() {
                 // println!("Assert {}: ", &func);
-                new_facts.list.retain(|f| *f != func);  // todo how does this work with alloc size.
+                new_facts.list.retain(|f| *f != func);
             } else {
                 // println!("Assert {}: ", &func);
                 new_facts.list.push(func);
@@ -133,28 +135,32 @@ pub(crate) struct SolveReturn {
 
 /// solve: solve for <goal> using factbase
 pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
+    let r:SolveResult;
+    let start_time = time::Instant::now();
     match mode.solve_strategy {
-        BFS => {bfs_solve(goal, factbase, mode)}
-        IW => {iw_solve(goal, factbase, mode)}
+        BFS => { r = bfs_solve(goal, factbase, mode) }
+        IW => { r = iw_solve(goal, factbase, mode) }
     }
+    mode.stats_solve_time = start_time.elapsed();
+    r
 }
 
 /// iterative width solve, up to width 2
 fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
-    let mut query_mode = Mode { verbose: false, ..*mode };
-    let mut fbase = factbase.clone();   // todo eliminate clone()
-    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
-    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
+    let mut query_mode = Mode { verbose: false, query_actions: false, ..*mode };
+    let mut eval_mode  = Mode { verbose: false, query_actions: true, ..*mode };
+    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(mode.capacity_new_nodes);
+    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(mode.capacity_used_nodes);
     mode.solve_iterations = 0;
-    let root = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone(), vec![]);
+    let root = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), factbase.facts.clone(), vec![]);
     let mut node = root.clone();
-    node.eval(&fbase, &mut query_mode)?;
+    node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
 
     /* ---------IW--------- */
-    let mut nov = novelty::Novelty::new(1000, 1000);
+    let mut nov = novelty::Novelty::new(mode.capacity_iw_atoms, mode.capacity_iw_pairs);
     /* -------------------- */
 
-    let mut qr = query(goal, &fbase, &mut query_mode)?;
+    let mut qr = query(goal, &factbase.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
     while !qr.status {
         if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
@@ -162,14 +168,13 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                 println!("Create {}", new_node);
             }
             // check if created node is a solution
-            fbase.facts.list = new_node.facts.list.clone(); // todo eliminate clone
-            qr = query(goal, &fbase, &mut query_mode)?;
+            qr = query(goal, &new_node.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
             if qr.status {
-                used_nodes.push(node.clone());
+                used_nodes.push(node);
                 node = new_node;
                 break
             }
-            let node_is_novel = nov.digest(new_node.changes.clone(), new_node.facts.clone()); //todo: no clone
+            let node_is_novel = nov.digest(new_node.changes.clone(), new_node.facts.clone());
             if node_is_novel {
                 new_nodes.push_back(new_node);
             } else {
@@ -184,33 +189,35 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
             if !nov.is_novelty_two(){
                 nov.set_novelty_two();
                 node = root.clone();
-                node.eval(&factbase, &mut query_mode)?;
-                new_nodes = VecDeque::with_capacity(10);
-                used_nodes = Vec::with_capacity(50);
+                node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
+                new_nodes = VecDeque::with_capacity(mode.capacity_new_nodes);
+                used_nodes = Vec::with_capacity(mode.capacity_used_nodes);
                 if mode.verbose {
                     println!("\nEntering novelty 2 search ----------------------------")
                 }
             } else {
-                mode.set_query_stats(query_mode);
+                mode.add_stats(query_mode);
+                mode.add_stats(eval_mode);
                 return Err(format!("I tried everything and nothing worked. I give up ..."));
             }
         // Select a new node to process.
         } else {
-            used_nodes.push(node.clone()); // todo eliminate clone()
+            used_nodes.push(node);
             node = new_nodes.pop_front().unwrap();
             if mode.verbose {
                 println!("\nSelect Node[{}]", node.id);
                 // print!("{}", node.facts);
             }
             // check if selected node is a solution
-            fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
-            // qr = query(goal, &fbase, &mut quiet)?;
-            node.eval(&fbase, &mut query_mode)?;
+            // qr = query(goal, &factbase.facts, &factbase.inferences, &factbase.actions, &mut quiet)?;
+            // expand the selected node
+            node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
             mode.stats_nodes_expanded += 1;
         }
         mode.solve_iterations += 1;
         if mode.solve_iterations > mode.max_solve_iterations {
-            mode.set_query_stats(query_mode);
+            mode.add_stats(query_mode);
+            mode.add_stats(eval_mode);
             return Err(format!("Max solve iterations exceeded."));
         }
     }
@@ -219,7 +226,8 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
     }
 
     let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
-    mode.set_query_stats(query_mode);
+    mode.add_stats(query_mode);
+    mode.add_stats(eval_mode);
     Ok(sr)
 }
 
@@ -238,54 +246,59 @@ fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
 
 /// breadth first search
 fn bfs_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
-    let mut query_mode = Mode { verbose: false, ..*mode };
-    let mut fbase = factbase.clone();   // todo eliminate clone()
-    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(10);
-    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(50);
+    let mut query_mode = Mode { verbose: false, query_actions: false, ..*mode };
+    let mut eval_mode = Mode { verbose: false, query_actions: true, ..*mode };
+    let mut new_nodes:VecDeque<SolveNode> = VecDeque::with_capacity(mode.capacity_new_nodes);
+    let mut used_nodes:Vec<SolveNode> = Vec::with_capacity(mode.capacity_used_nodes);
     mode.solve_iterations = 0;
-    let mut node = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), fbase.facts.clone(), vec![]);
-    node.eval(&fbase, &mut query_mode)?;
+    let mut node = SolveNode::new(0, 0, 0, (Term::blank(), vec![]), factbase.facts.clone(), vec![]);
+    node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
 
-    let mut qr = query(goal, &fbase, &mut query_mode)?;
+    let mut qr = query(goal, &factbase.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
     while !qr.status {
+        // try next action from node
         if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
             if mode.verbose {
                 println!("Create {}", new_node);
             }
             // check if created node is a solution
-            fbase.facts.list = new_node.facts.list.clone(); // todo eliminate clone
-            qr = query(goal, &fbase, &mut query_mode)?;
+            qr = query(goal, &new_node.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
             if qr.status {
-                used_nodes.push(node.clone());
+                used_nodes.push(node);
                 node = new_node;
                 break
             }
             new_nodes.push_back(new_node);
+        // no new action, if no new nodes, then we're out of options.
         } else if new_nodes.is_empty() {
-            mode.set_query_stats(query_mode);
+            mode.add_stats(query_mode);
+            mode.add_stats(eval_mode);
             return Err(format!("I tried everything and nothing worked. I give up ..."));
+        // try the new node.
         } else {
-            used_nodes.push(node.clone()); // todo eliminate clone()
+            used_nodes.push(node);
             node = new_nodes.pop_front().unwrap();
             if mode.verbose {
                 println!("\nSelect Node[{}]", node.id);
                 // print!("{}", node.facts);
             }
             // check if selected node is a solution
-            fbase.facts.list = node.facts.list.clone(); // todo eliminate clone
-            // qr = query(goal, &fbase, &mut quiet)?;
-            node.eval(&fbase, &mut query_mode)?;
+            // qr = query(goal, &factbase.facts, &factbase.inferences, &factbase.actions, &mut quiet)?;
+            // expand the selected node
+            node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
             mode.stats_nodes_expanded += 1;
         }
         mode.solve_iterations += 1;
         if mode.solve_iterations > mode.max_solve_iterations {
-            mode.set_query_stats(query_mode);
+            mode.add_stats(query_mode);
+            mode.add_stats(eval_mode);
             return Err(format!("Max solve iterations exceeded."));
         }
     }
 
-    mode.set_query_stats(query_mode);
+    mode.add_stats(query_mode);
+    mode.add_stats(eval_mode);
     let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
     Ok(sr)
 }
