@@ -1,7 +1,4 @@
 // Zoelver main
-// completed: eliminated clone when pushing node into used_node list.
-// completed: eliminated clone of fact list when querying nodes by breaking up factbase
-// completed: tried pushing only node headers into used_nodes but it didn't improve things.
 // todo Potential Optimizations:
 //      -- priority items:
 //          -- eliminate/reduce clone of fact_list in apply_asserts. Could be done by making a fact list in node a single vector.
@@ -9,7 +6,6 @@
 //          -- merge_results() = 10%, find() - 10%.
 //          -- remove clones in IW
 //      -- make a master list of functions and refer to them by index only. Therefore we'll have much smaller data structures.
-//      -- dedup flag in make_form_arguments: only only when there are argyument in the result that are not in the head term.
 //      -- reversing inferences [ie. cor(from, to) = cor(to, from)] generate the same list of facts twice. optimize!
 //      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
 //      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
@@ -26,7 +22,6 @@
 // todo test with gripper problem in iCloud/slowver/image
 // todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
 // todo prevent literals in facts and assertions
-
 
 
 use std::{env, fmt, fs, io, process};

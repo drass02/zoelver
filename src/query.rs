@@ -108,9 +108,6 @@ fn _query(goal: &Function,
         query_return.values.append(function_return.values.as_mut());
     }
 
-    // // fixme: meed a better place to dedup. We should dedup only when dups are created ...
-    // dedup(&mut query_return.values);
-
     if goal.term.is_negation() {
         query_return.status = !query_return.status;
     }
@@ -120,6 +117,36 @@ fn _query(goal: &Function,
         mode.query_level -= 1;
     }
     Ok(query_return)
+}
+
+
+#[inline]
+pub(crate) fn find<'a>(facts: &'a FunctionList,
+                       inferences: &'a FunctionList,
+                       actions: &'a FunctionList, other:&Function, mode: &Mode) -> Vec<&'a Function> {
+    let mut list:Vec<&Function> = vec![];
+    if mode.query_facts {
+        for function in &facts.list {
+            if function.is_match(other) {
+                list.push(function);
+            }
+        }
+    }
+    if mode.query_inferences {
+        for function in &inferences.list {
+            if function.is_match(other) {
+                list.push(function);
+            }
+        }
+    }
+    if mode.query_actions {
+        for function in &actions.list {
+            if function.is_match(other) {
+                list.push(function);
+            }
+        }
+    }
+    list
 }
 
 
