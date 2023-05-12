@@ -217,7 +217,7 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
     for i_tuple in inf_return.values {
         all_tuples_matched = true;
         for c_tuple in &cond_return.values {
-            let mut join_tuple = i_tuple.clone(); // todo eliminate clone?
+            let mut join_tuple = i_tuple.clone();
             all_args_matched = true;
             for (vx, &value) in c_tuple.iter().enumerate() {
                 mode.stats_tuples_compared += 1;

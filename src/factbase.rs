@@ -199,7 +199,7 @@ impl Function {
 
         // work from right to left, processing the current arguments. next_args accumulates arguments for next pass.
         let mut current_arguments = self.conditions[0].term.arguments.clone();
-        let mut next_arguments: Vec<Argument> = self.conditions[0].term.arguments.clone();
+        let mut next_arguments = self.conditions[0].term.arguments.clone();
 
         // generate merge_map
         for cx in 1..self.conditions.len() {

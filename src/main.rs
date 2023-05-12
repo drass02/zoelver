@@ -7,7 +7,6 @@
 //      % if we assert a fact with the same header as a condition, we have to trash the values in the results hash table.
 //      % we copy this has table from node to node.
 // todo Potential Optimizations:
-//      -- eliminate/reduce clone of fact_list in apply_asserts. --> experiment with fixed length arg_array.
 //      -- eliminate/reduce clone of func.term onto 'changes' in apply_assets.
 //      -- merge_results() = 10% try hash join
 //      -- find() - 10%. Try hash tables for factbase lookup --> tradeoff makes adding facts more expensive which will slow down solve.
@@ -24,6 +23,7 @@
 // todo prevent literals in facts and assertions ?
 // Items to look into if shown to be Hot Items:
 // Demoted items:
+//      -- eliminate/reduce clone of fact_list in apply_asserts. --> experiment with fixed length arg_array. No lock.
 //      -- Early exit from inference if there are no affirmative values for negated conditions
 //              Doesn't happen very often, and no affirmative values means remaining joins will be very fast.
 //      -- Early exit from inferences if affirmative condition with arguments required for the function is false
