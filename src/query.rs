@@ -186,7 +186,6 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function,
     }
 
     inference_return.values = bind_goal_values_from(goal, &function.conditions[0], &inference_return);
-    // inference_return.status = !inference_return.values.is_empty();
     mode.stats_inferences_processed += 1;
     Ok(inference_return)
 }
@@ -281,14 +280,12 @@ fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &Q
     let mut keep_it: bool;
     let mut new_query_values: Vec<ValTuple> = Vec::with_capacity(query_return.values.len());
     // for all tuples in the QueryReturn
-    // todo: is there a way to move an entire column at once without iterating over every tuple?
     for tuple in &query_return.values {
         let mut new_tuple: Vec<Symbol> = Vec::with_capacity(goal.term.arguments.len() + condition.term.arguments.len());
         keep_it = true;
         // for each argument in the goal
-        // todo no need to bind_values if there are no literals in the goal AND the arg_map has the same order as the goal
         for (ax, arg) in goal.term.arguments.iter().enumerate() {
-            let value = if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else { tuple[ax] };
+            let value = if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else if let Some(_x) = tuple.get(ax) { tuple[ax] } else { tuple[0] }; // this value will be ignored so there is no harm in substituting.
             // If the goal is a literal, we include only those tuples matching names.
             if !arg.is_literal() || (arg.is_literal() && arg.name == value) {
                 new_tuple.push(value);
@@ -301,7 +298,9 @@ fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &Q
             new_query_values.push(new_tuple);
         }
     }
-    dedup(&mut new_query_values);
+    // if new_query_values.len() > 0 && new_query_values[0].len() < query_return.values[0].len() {
+        dedup(&mut new_query_values);
+    // }
     new_query_values
 }
 

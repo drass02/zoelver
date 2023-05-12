@@ -40,7 +40,7 @@ assert true:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:fani
 ?youth(=nina)
 assert true:nina:
 ?youth(x)
-assert true:nina:zoey:
+assert true:zoey:nina:
 ?youth(=x)
 assert false:
 ?student(x)
@@ -52,21 +52,21 @@ assert true:zoey,zoey:
 ?young_student(=zoey, =robbie)
 assert true:zoey,robbie:
 ?young_student(=zoey, x)
-assert true:zoey,emei:zoey,robbie:zoey,zoey:
+assert true:zoey,emei:zoey,zoey:zoey,robbie:
 ?young_student(x, =emei)
-assert true:nina,emei:zoey,emei:
+assert true:zoey,emei:nina,emei:
 ?young_student(x, y)
-assert true:nina,emei:nina,robbie:nina,zoey:zoey,emei:zoey,robbie:zoey,zoey:
+assert true:zoey,emei:zoey,zoey:zoey,robbie:nina,emei:nina,zoey:nina,robbie:
 
 # --- two dependent conditions ---
 ?young_student(=zoey,x)
-assert true:zoey,emei:zoey,robbie:zoey,zoey:
+assert true:zoey,emei:zoey,zoey:zoey,robbie:
 ?young_student(=emei,x)
 assert false:
 ?young_student(x, =nina)
 assert false:
 ?young_student(x, =robbie)
-assert true:nina,robbie:zoey,robbie:
+assert true:zoey,robbie:nina,robbie:
 
 # --- two argument condition into assert single argument term ---
 ?is_mother(=emei)
@@ -83,11 +83,11 @@ assert true:steven,emei:
 ?child(x, =wendy)
 assert true:chris,wendy:rachel,wendy:
 ?child(=peter, x)
-assert true:peter,alice:peter,simon:
+assert true:peter,simon:peter,alice:
 ?child(=steven,y)
-assert true:steven,emei:steven,roberto:
+assert true:steven,roberto:steven,emei:
 ?child(x,y)
-assert true:abraham,fania:andrew,judith:andrew,ruyong:chris,andrew:chris,wendy:dana,alice:dana,simon:emei,judith:emei,ruyong:nina,alice:nina,simon:peter,alice:peter,simon:rachel,andrew:rachel,wendy:roberto,fania:simon,judith:simon,ruyong:steven,emei:steven,roberto:zoey,emei:zoey,roberto:
+assert true:chris,andrew:rachel,andrew:steven,roberto:zoey,roberto:andrew,ruyong:emei,ruyong:simon,ruyong:dana,simon:nina,simon:peter,simon:chris,wendy:rachel,wendy:simon,judith:andrew,judith:emei,judith:roberto,fania:abraham,fania:steven,emei:zoey,emei:nina,alice:peter,alice:dana,alice:
 
 # --- restricting condition ---
 ?mother_of_young(x)
@@ -101,7 +101,7 @@ assert false:
 ?student_mother(x, y)
 assert true:emei,zoey:
 ?parent(x, y)
-assert true:andrew,chris:andrew,rachel:roberto,steven:roberto,zoey:ruyong,andrew:ruyong,emei:ruyong,simon:simon,dana:simon,nina:simon,peter:alice,dana:alice,nina:alice,peter:emei,steven:emei,zoey:fania,abraham:fania,roberto:judith,andrew:judith,emei:judith,simon:wendy,chris:wendy,rachel:
+assert true:andrew,chris:andrew,rachel:roberto,steven:roberto,zoey:ruyong,andrew:ruyong,emei:ruyong,simon:simon,dana:simon,nina:simon,peter:wendy,chris:wendy,rachel:judith,simon:judith,andrew:judith,emei:fania,roberto:fania,abraham:emei,steven:emei,zoey:alice,nina:alice,peter:alice,dana:
 
 # --- dual connecting conditions ---
 ?parent(=roberto, x)

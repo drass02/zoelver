@@ -21,9 +21,9 @@ assert false:
 ?!being(=e)
 assert true:
 ?being(x)
-assert true:emei:roberto:steven:zoey:
+assert true:emei:roberto:zoey:steven:
 ?!being(x)
-assert false:emei:roberto:steven:zoey:
+assert false:emei:roberto:zoey:steven:
 ?not_being(=emei)
 assert false:emei:
 ?!not_being(=emei)
@@ -33,9 +33,9 @@ assert true:
 ?!not_being(=d)
 assert false:
 ?not_being(x)
-assert false:emei:roberto:steven:zoey:
+assert false:emei:roberto:zoey:steven:
 ?!not_being(x)
-assert true:emei:roberto:steven:zoey:
+assert true:emei:roberto:zoey:steven:
 ?youth(=zoey)
 assert true:zoey:
 ?!youth(=zoey)
@@ -45,9 +45,9 @@ assert false:
 ?!youth(=e)
 assert true:
 ?youth(x)
-assert true:steven:zoey:
+assert true:zoey:steven:
 ?!youth(x)
-assert false:steven:zoey:
+assert false:zoey:steven:
 ?old(=roberto)
 assert true:roberto:
 ?!old(=roberto)
@@ -65,6 +65,6 @@ assert false:
 ?!sick(x)
 assert true:
 ?healthy(x)
-assert true:emei:roberto:steven:zoey:
+assert true:emei:roberto:zoey:steven:
 ?pickup(x,y)
 assert true:b1,key1:

@@ -1,6 +1,2 @@
 # default script
-v off
-l
-strat bfs
-$goal(x)
-stats
+i testing/test_query_script.txt

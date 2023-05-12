@@ -50,7 +50,6 @@ impl SolveNode {
         for function in &actions.list {
             let qr = eval_inference(function, function, &self.facts, inferences, actions, mode)?;
             if qr.status {
-                // todo eliminate clones -- maybe just point to the action in the factbase.
                 let action = Action::new(function.term.clone(), qr.values,
                             function.assertions.clone());
                 self.valid_actions.push(action);
@@ -61,7 +60,7 @@ impl SolveNode {
     }
     /// apply_asserts(): applies required assertions and returns a new node holding the new state
     fn apply_asserts(&self, val_tuple: &ValTuple, action: &Action) -> Result<SolveNode,String> {
-        let mut new_facts = self.facts.clone(); // todo add a couple of entries prevent reallocs?
+        let mut new_facts = self.facts.clone();
         let mut changes = vec![];
         for assertion in &action.assertions {
             if assertion.term.arguments.len() > assertion.to_arg_map.len() {

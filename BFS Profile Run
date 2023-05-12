@@ -95,7 +95,7 @@ clean(room): messy(room)
 
 
 
-debug:  used_nodes.push(node.clone()); // todo eliminate clone()
+debug:  used_nodes.push(node.clone());
 /home/roberto/.cargo/bin/cargo run --color=always --release
     Finished release [optimized + debuginfo] target(s) in 0.01s
      Running `target/release/zoelver`
@@ -140,7 +140,7 @@ Deepest Query         = 2
 ----------------------------------
 >
 
-debug:  used_nodes.push(node); // todo eliminate clone()
+debug:  used_nodes.push(node);
 /home/roberto/.cargo/bin/cargo run --color=always --release
     Finished release [optimized + debuginfo] target(s) in 0.01s
      Running `target/release/zoelver`
@@ -182,5 +182,22 @@ Merges performed      = 1612493
 Tuples compared       = 9467726
 Avg. Join Size        = 1.0095845
 Deepest Query         = 2
+----------------------------------
+>
+
+after dedup fix: reduced to 11ms per node. Less time overall even though slightly more nodes.
+----------------------------------
+Solve Strategy        = bfs
+Solve Time            = 4318ms
+Solve Iterations      = 500001
+Nodes Created         = 376425
+Per Node              = 0.011ms
+Nodes Pruned          = 0%
+Nodes Expanded        = 65%
+Inferences Processed  = 1735773
+Merges performed      = 1612196
+Tuples compared       = 9466098
+Avg. Join Size        = 2.776362
+Deepest Query         = 6
 ----------------------------------
 >

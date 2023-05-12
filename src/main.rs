@@ -1,27 +1,37 @@
 // Zoelver main
+// completed: fixed out of bounds indexing when inference conditions do not include any inference arguments
+// completed: calling dedup only for inferences which require it.
+/// todo
+//      % create a 'results' dictionary with results for all conditions except 'facts_only' results.
+//      % when evaluating, we first look to see if there are values for any flagged conditions, and if so, we use them rather than evaluating.
+//      % if we assert a fact with the same header as a condition, we have to trash the values in the results hash table.
+//      % we copy this has table from node to node.
 // todo Potential Optimizations:
-//      -- priority items:
-//          -- eliminate/reduce clone of fact_list in apply_asserts. Could be done by making a fact list in node a single vector.
-//          -- eliminate/reduce clone of func.term onto 'changes' in apply_assets.
-//          -- merge_results() = 10%, find() - 10%.
-//          -- remove clones in IW
-//      -- make a master list of functions and refer to them by index only. Therefore we'll have much smaller data structures.
+//      -- eliminate/reduce clone of fact_list in apply_asserts. --> experiment with fixed length arg_array.
+//      -- eliminate/reduce clone of func.term onto 'changes' in apply_assets.
+//      -- merge_results() = 10% try hash join
+//      -- find() - 10%. Try hash tables for factbase lookup --> tradeoff makes adding facts more expensive which will slow down solve.
+//      -- remove clones in IW
+//      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
+//      -- recompute inferences and actions for new facts only ...
+//      -- multi-threading solve strategies
 //      -- reversing inferences [ie. cor(from, to) = cor(to, from)] generate the same list of facts twice. optimize!
 //      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
 //      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
 //      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
-//      -- recompute inferences and actions for new facts only ...
-//      -- hash tables for factbase lookup
-//      -- hash joins
-//      -- multi-threading solve strategies
-//      -- Early exit from inferences if affirmative condition with arguments required for the function is false
-//      -- Early exit from inference if there are no affirmative values for negated conditions
-//      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
-//      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ? for queries only, so not important.
 // todo select whether the goal query should be tested on node creation or selection.
 // todo test with gripper problem in iCloud/slowver/image
-// todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
-// todo prevent literals in facts and assertions
+// todo prevent literals in facts and assertions ?
+// Items to look into if shown to be Hot Items:
+// Demoted items:
+//      -- Early exit from inference if there are no affirmative values for negated conditions
+//              Doesn't happen very often, and no affirmative values means remaining joins will be very fast.
+//      -- Early exit from inferences if affirmative condition with arguments required for the function is false
+//              Not likely to generate significant savings. We still need all the results values for assertions.
+//      -- hash joins: trade off it not clear since average join size is very small
+
+//      -- make a master list of functions and refer to them by index only. Therefore we'll have much smaller data structures.
+//              not worth it just for memory savings
 
 
 use std::{env, fmt, fs, io, process};
@@ -136,8 +146,10 @@ impl Mode {
         self.stats_inferences_processed += other.stats_inferences_processed;
         self.stats_merges_performed += other.stats_merges_performed;
         self.stats_tuples_compared += other.stats_tuples_compared;
-        self.stats_avg_join_size += other.stats_avg_join_size;
-        self.deepest_query += other.deepest_query;
+        self.stats_avg_join_size = (self.stats_avg_join_size + other.stats_avg_join_size)/2;
+        if other.deepest_query > self.deepest_query {
+            self.deepest_query = other.deepest_query;
+        }
     }
 }
 

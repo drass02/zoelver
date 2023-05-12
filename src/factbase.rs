@@ -66,10 +66,8 @@ impl fmt::Display for Term {
 #[derive(Debug, Clone)]
 pub struct Condition {
     pub(crate) term: Term,
-    // todo flag if args in function and condition is the same. no need for binding from values.
     pub(crate) from_arg_map: Vec<Option<usize>>,
     pub(crate) to_arg_map: Vec<Option<usize>>,
-    // todo don't seem to need to_arg_map ... ???
     pub(crate) merge_map: Vec<Option<usize>>
 }
 impl Condition {
@@ -178,7 +176,6 @@ impl Function {
 
     /// make_from_map: map condition argument values back to function arguments.
     fn make_from_map(&self, from_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
-        // todo: make from maps-- flag maps which don't include all the from arguments as needing dedup
         let mut arg_map: Vec<Option<usize>> = vec![];
         for term_arg in &self.term.arguments {
             arg_map.push(from_arguments.iter().position(|a| a == term_arg));
@@ -224,7 +221,7 @@ impl Function {
 
             // Store the merge map into the condition and set up current_arguments for nect pass.
             self.conditions[cx].merge_map = merge_map;
-            current_arguments = next_arguments.clone(); // todo eliminate clone?
+            current_arguments = next_arguments.clone();
         }
 
         // make from and to maps for the final condition
