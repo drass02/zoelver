@@ -146,7 +146,7 @@ impl Mode {
         self.stats_inferences_processed += other.stats_inferences_processed;
         self.stats_merges_performed += other.stats_merges_performed;
         self.stats_tuples_compared += other.stats_tuples_compared;
-        self.stats_avg_join_size = (self.stats_avg_join_size + other.stats_avg_join_size)/2;
+        self.stats_avg_join_size = (self.stats_avg_join_size + other.stats_avg_join_size)/2.0;
         if other.deepest_query > self.deepest_query {
             self.deepest_query = other.deepest_query;
         }
