@@ -230,8 +230,6 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
     Ok(sr)
 }
 
-
-
 fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
     if node.id == 0 {
         vec![]
