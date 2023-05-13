@@ -3,7 +3,6 @@
 use std::fmt;
 use std::fmt::{Formatter};
 use crate::symbol::Symbol;
-use crate::Mode;
 
 /// Argument
 #[derive(PartialEq, Eq, Debug, Clone, Copy, Hash)]
@@ -67,10 +66,8 @@ impl fmt::Display for Term {
 #[derive(Debug, Clone)]
 pub struct Condition {
     pub(crate) term: Term,
-    // todo flag if args in function and condition is the same. no need for binding from values.
     pub(crate) from_arg_map: Vec<Option<usize>>,
     pub(crate) to_arg_map: Vec<Option<usize>>,
-    // todo don't seem to need to_arg_map ... ???
     pub(crate) merge_map: Vec<Option<usize>>
 }
 impl Condition {
@@ -133,7 +130,7 @@ impl Function {
         self.assertions.len() != 0
     }
     #[inline]
-    fn is_match(&self, other: &Self) -> bool {
+    pub(crate) fn is_match(&self, other: &Self) -> bool {
         self.term.name == other.term.name && self.term.arguments.len() == other.term.arguments.len()
     }
 
@@ -179,7 +176,6 @@ impl Function {
 
     /// make_from_map: map condition argument values back to function arguments.
     fn make_from_map(&self, from_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
-        // todo: make from maps-- flag maps which don't include all the from arguments as needing dedup
         let mut arg_map: Vec<Option<usize>> = vec![];
         for term_arg in &self.term.arguments {
             arg_map.push(from_arguments.iter().position(|a| a == term_arg));
@@ -203,7 +199,7 @@ impl Function {
 
         // work from right to left, processing the current arguments. next_args accumulates arguments for next pass.
         let mut current_arguments = self.conditions[0].term.arguments.clone();
-        let mut next_arguments: Vec<Argument> = self.conditions[0].term.arguments.clone();
+        let mut next_arguments = self.conditions[0].term.arguments.clone();
 
         // generate merge_map
         for cx in 1..self.conditions.len() {
@@ -225,7 +221,7 @@ impl Function {
 
             // Store the merge map into the condition and set up current_arguments for nect pass.
             self.conditions[cx].merge_map = merge_map;
-            current_arguments = next_arguments.clone(); // todo eliminate clone?
+            current_arguments = next_arguments.clone();
         }
 
         // make from and to maps for the final condition
@@ -294,32 +290,6 @@ impl FactBase {
     #[inline]
     pub(crate) fn new() -> FactBase {
         Self { facts:FunctionList::new(), inferences:FunctionList::new(), actions:FunctionList::new() }
-    }
-    #[inline]
-    pub(crate) fn find(&self, other:&Function, mode: &Mode) -> Vec<&Function> {
-        let mut list:Vec<&Function> = vec![];
-        if mode.query_facts {
-            for function in &self.facts.list {
-                if function.is_match(other) {
-                    list.push(function);
-                }
-            }
-        }
-        if mode.query_inferences {
-            for function in &self.inferences.list {
-                if function.is_match(other) {
-                    list.push(function);
-                }
-            }
-        }
-        // if mode.query_actions {
-        //     for function in &self.actions.list {
-        //         if function == other {
-        //             list.push(function);
-        //         }
-        //     }
-        // }
-        list
     }
 }
 impl fmt::Display for FactBase {

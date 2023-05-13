@@ -1,6 +1,2 @@
 # default script
-v off
-l
-$goal(x)
-stats
-exit
+i testing/test_query_script.txt

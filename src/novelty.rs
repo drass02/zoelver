@@ -12,13 +12,13 @@ pub(crate) struct Novelty {
 }
 
 impl Novelty{
-    pub(crate) fn new() -> Self{
-        let atoms_seen = HashSet::new();
-        let pairs_seen = HashSet::new();
+    pub(crate) fn new(capacity_atoms: usize, capacity_pairs: usize) -> Self{
+        let atoms_seen = HashSet::with_capacity(capacity_atoms);
+        let pairs_seen = HashSet::with_capacity(capacity_pairs);
         Self {atoms_seen, pairs_seen, n_two: false}
     }
 
-    pub(crate) fn digest(&mut self, changes: Vec<Term>, oldfacts: FunctionList) -> bool{
+    pub(crate) fn digest(&mut self, changes: Vec<Term>, nodefacts: FunctionList) -> bool{
         fn nterm(t: &Term) -> Term{
             Term::new(t.name.clone(), !t.is_negation(), t.arguments.clone())
         }
@@ -27,7 +27,7 @@ impl Novelty{
         for term in changes.clone(){
             if !term.is_negation(){
                 // when something is made true, it used to be false.
-                // do this to avoid computing all "not" facts on startup
+                // we do this to avoid computing all "not" facts on startup
                 self.atoms_seen.insert(nterm(&term));
             }
             nov |= self.atoms_seen.insert(term);
@@ -36,7 +36,7 @@ impl Novelty{
        if self.n_two{
             let pairs =
                 changes.into_iter()
-                    .cartesian_product(oldfacts.list)
+                    .cartesian_product(nodefacts.list)
                     .map(|(t, f) | (t, f.term));
 
             for (a,b) in pairs{
@@ -51,6 +51,7 @@ impl Novelty{
                 nov |= fwd_is_nov | rev_is_nov;
             }
         }
+        // println!("atoms = {}, pairs = {}, ", self.atoms_seen.len(), self.pairs_seen.len());
         nov
     }
 

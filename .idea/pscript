@@ -1,0 +1,6 @@
+# default script
+v off
+l
+$goal(x)
+stats
+exit

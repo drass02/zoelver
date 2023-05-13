@@ -3,7 +3,7 @@
 use std::fmt;
 use std::fmt::Formatter;
 use crate::symbol::Symbol;
-use crate::factbase::{Argument, Condition, FactBase, Function, Term};
+use crate::factbase::{Argument, Condition, Function, FunctionList, Term};
 use crate::Mode;
 
 pub(crate) type ValTuple = Vec<Symbol>;
@@ -68,16 +68,21 @@ impl fmt::Display for QueryReturn {
 
 
 /// query: execute query of <goal> on <factbase>.
-pub(crate) fn query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
+pub(crate) fn query(goal: &Function,
+                    facts: &FunctionList,
+                    inferences: &FunctionList,
+                    actions: &FunctionList, mode: &mut Mode) -> QueryResult {
     mode.deepest_query = 0;
     mode.query_level = 0;
-    _query(goal, factbase, mode)
+    _query(goal, facts, inferences, actions, mode)
 }
 
 
 /// _query: recursive entry point for query, same as above.
-fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
-    // some housekeeping
+fn _query(goal: &Function,
+          facts: &FunctionList,
+          inferences: &FunctionList,
+          actions: &FunctionList, mode: &mut Mode) -> QueryResult {
     if mode.verbose {
         println!("{}query: {}", "..".repeat(mode.query_level as usize), goal);
     }
@@ -90,21 +95,18 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
     }
 
     // evaluate pre-condition functions
-    let functions = factbase.find(&goal, mode);
+    let functions = find(facts, inferences, actions, &goal, mode);
     let mut query_return: QueryReturn = QueryReturn { status: false, values: vec![] };
     for function in functions {
         let mut function_return = if function.is_fact() {
-            eval_fact(goal, function, factbase)?
+            eval_fact(goal, function)?
         } else {
-            eval_inference(goal, function, factbase, mode)?
+            eval_inference(goal, function, facts, inferences, actions, mode)?
         };
         // append the results of each function to QueryReturn with OR for status
         query_return.status  = query_return.status || function_return.status;
         query_return.values.append(function_return.values.as_mut());
     }
-
-    // // fixme: meed a better place to dedup. We should dedup only when dups are created ...
-    // dedup(&mut query_return.values);
 
     if goal.term.is_negation() {
         query_return.status = !query_return.status;
@@ -119,8 +121,42 @@ fn _query(goal: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult 
 
 
 #[inline]
+pub(crate) fn find<'a>(facts: &'a FunctionList,
+                       inferences: &'a FunctionList,
+                       actions: &'a FunctionList, other:&Function, mode: &Mode) -> Vec<&'a Function> {
+    let mut list:Vec<&Function> = vec![];
+    if mode.query_facts {
+        for function in &facts.list {
+            if function.is_match(other) {
+                list.push(function);
+            }
+        }
+    }
+    if mode.query_inferences {
+        for function in &inferences.list {
+            if function.is_match(other) {
+                list.push(function);
+            }
+        }
+    }
+    if mode.query_actions {
+        for function in &actions.list {
+            if function.is_match(other) {
+                list.push(function);
+            }
+        }
+    }
+    list
+}
+
+
+
+#[inline]
 /// eval_inference: evaluate dependent conditions through recursive calls, return results
-pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &FactBase, mode: &mut Mode) -> QueryResult {
+pub(crate) fn eval_inference(goal: &Function, function: &Function,
+                             facts: &FunctionList,
+                             inferences: &FunctionList,
+                             actions: &FunctionList, mode: &mut Mode) -> QueryResult {
     let mut prior_is_negation = false;
     let mut inference_return:QueryReturn = QueryReturn { status: true, values: vec![] };
     let mut mode_facts_only = Mode {
@@ -131,9 +167,9 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &Fa
     for (cx, condition) in &mut function.conditions.iter().enumerate() {
         let new_goal:Function = bind_goal_values_to(goal, condition);
         let condition_return = if goal.term.name == condition.term.name { // use facts only for self-references
-             _query(&new_goal, &factbase, &mut mode_facts_only)?
+             _query(&new_goal, facts, inferences, actions, &mut mode_facts_only)?
         } else {
-             _query(&new_goal, &factbase, mode)?
+             _query(&new_goal, facts, inferences, actions, mode)?
         };
 
         if cx > 0 {
@@ -148,8 +184,8 @@ pub(crate) fn eval_inference(goal: &Function, function: &Function, factbase: &Fa
             inference_return.status = condition_return.status;
         }
     }
+
     inference_return.values = bind_goal_values_from(goal, &function.conditions[0], &inference_return);
-    // inference_return.status = !inference_return.values.is_empty();
     mode.stats_inferences_processed += 1;
     Ok(inference_return)
 }
@@ -171,12 +207,17 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
     let mut all_tuples_matched:bool;
     let mut all_args_matched:bool;
 
-    mode.stats_avg_join_size = (mode.stats_avg_join_size + inf_return.values.len() + cond_return.values.len())/3;
+    if mode.stats_avg_join_size > 0.0 {
+        mode.stats_avg_join_size = (mode.stats_avg_join_size + (inf_return.values.len() + cond_return.values.len()) as f32) / 3.0;
+    } else {
+        mode.stats_avg_join_size = (inf_return.values.len() + cond_return.values.len()) as f32 / 2.0;
+    }
+
     new_return.values = Vec::with_capacity(inf_return.values.len());
     for i_tuple in inf_return.values {
         all_tuples_matched = true;
         for c_tuple in &cond_return.values {
-            let mut join_tuple = i_tuple.clone(); // todo eliminate clone?
+            let mut join_tuple = i_tuple.clone();
             all_args_matched = true;
             for (vx, &value) in c_tuple.iter().enumerate() {
                 mode.stats_tuples_compared += 1;
@@ -203,7 +244,7 @@ fn merge_results(inf_return: QueryReturn, cond_return: QueryReturn, map: &Vec<Op
 
 #[inline]
 /// eval_fact: Returns values for fact. Status will be false if any literal values in the goal do not match those in the fact.
-fn eval_fact(goal: &Function, function: &Function, _factbase: &FactBase) -> QueryResult {
+fn eval_fact(goal: &Function, function: &Function) -> QueryResult {
     let mut values: ValTuple = Vec::with_capacity(goal.term.arguments.len());
     for (ax, arg) in goal.term.arguments.iter().enumerate() {
         if arg.is_literal() && (arg.name != function.term.arguments[ax].name) {
@@ -239,14 +280,12 @@ fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &Q
     let mut keep_it: bool;
     let mut new_query_values: Vec<ValTuple> = Vec::with_capacity(query_return.values.len());
     // for all tuples in the QueryReturn
-    // todo: is there a way to move an entire column at once without iterating over every tuple?
     for tuple in &query_return.values {
         let mut new_tuple: Vec<Symbol> = Vec::with_capacity(goal.term.arguments.len() + condition.term.arguments.len());
         keep_it = true;
         // for each argument in the goal
-        // todo no need to bind_values if there are no literals in the goal AND the arg_map has the same order as the goal
         for (ax, arg) in goal.term.arguments.iter().enumerate() {
-            let value = if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else { tuple[ax] };
+            let value = if let Some(x) = condition.from_arg_map[ax] { tuple[x] } else if let Some(_x) = tuple.get(ax) { tuple[ax] } else { tuple[0] }; // this value will be ignored so there is no harm in substituting.
             // If the goal is a literal, we include only those tuples matching names.
             if !arg.is_literal() || (arg.is_literal() && arg.name == value) {
                 new_tuple.push(value);
@@ -259,7 +298,9 @@ fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &Q
             new_query_values.push(new_tuple);
         }
     }
-    dedup(&mut new_query_values);
+    // if new_query_values.len() > 0 && new_query_values[0].len() < query_return.values[0].len() {
+        dedup(&mut new_query_values);
+    // }
     new_query_values
 }
 
@@ -270,5 +311,3 @@ fn dedup(values: &mut Vec<ValTuple>) {
     values.sort();
     values.dedup();
 }
-
-

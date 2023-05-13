@@ -1,47 +1,48 @@
 // Zoelver main
-// completed: max cmd, verb on/off, argumentless fact, run w/ script, stats command
-// todo write IW
-// todo select whether the goal query should be tested on node creation or selection.
-// todo enable profiling:
-//      -- implement a command to measure the elapsed time for a solve query and various stats:
-//              solve nodes created, inferences evaluated, condition merged, tuples compared.
-// todo implement a mechanism to test actions in a test harness.
-// todo think about how solve strategies can be selected on the fly ... maybe through a command
-// todo refactor parse routines as try_from traits .. e.g. impl TryFrom<&str> for Function { fn try_from(val: &str) -> Result<Self, String> {Ok(Function), else Err(string).}
-// todo test with gripper problem in iCloud/slowver/image
-// todo option keyword to expand false facts for given solve strategies --> @world <open> / <closed>
-// todo prevent literals in facts and assertions
-// todo Optimizations:
-//      -- manage memory allocation for nodes. Do it in minimum blocks.
-//      -- dedup flag in make_form_arguments: only only when there are argyument in the result that are not in the head term.
-//      -- saw how reversing inferences generate the same list of facts twice. optimize!
-//      -- expand inferences at load time - does it have to be only invariants?
+// completed: fixed out of bounds indexing when inference conditions do not include any inference arguments
+// completed: calling dedup only for inferences which require it.
+/// todo
+//      % create a 'results' dictionary with results for all conditions except 'facts_only' results.
+//      % when evaluating, we first look to see if there are values for any flagged conditions, and if so, we use them rather than evaluating.
+//      % if we assert a fact with the same header as a condition, we have to trash the values in the results hash table.
+//      % we copy this has table from node to node.
+// todo Potential Optimizations:
+//      -- eliminate/reduce clone of func.term onto 'changes' in apply_assets.
+//      -- merge_results() = 10% try hash join
+//      -- find() - 10%. Try hash tables for factbase lookup --> tradeoff makes adding facts more expensive which will slow down solve.
+//      -- remove clones in IW
+//      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
+//      -- recompute inferences and actions for new facts only ...
+//      -- multi-threading solve strategies
+//      -- reversing inferences [ie. cor(from, to) = cor(to, from)] generate the same list of facts twice. optimize!
 //      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
 //      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
 //      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
-//      -- recompute inferences and actions for new facts only
-//      -- use capacity when allocating vecs to save on allocations.
-//      -- hash tables for factbase lookup
-//      -- hash joins
-//      -- for IW, determine novel based on new facts only
-//      -- multi-threading solve strategies
-//      -- Early exit from inferences if affirmative condition with arguments required for the function is false
+// todo select whether the goal query should be tested on node creation or selection.
+// todo test with gripper problem in iCloud/slowver/image
+// todo prevent literals in facts and assertions ?
+// Items to look into if shown to be Hot Items:
+// Demoted items:
+//      -- eliminate/reduce clone of fact_list in apply_asserts. --> experiment with fixed length arg_array. No lock.
 //      -- Early exit from inference if there are no affirmative values for negated conditions
-//      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
-//      -- maybe find should filter facts with literals rather than doing it in eval_fact ... ? for queries only, so not important.
-//      -- use Symbol for arguments in facts to avoid using 'is_literal'.
+//              Doesn't happen very often, and no affirmative values means remaining joins will be very fast.
+//      -- Early exit from inferences if affirmative condition with arguments required for the function is false
+//              Not likely to generate significant savings. We still need all the results values for assertions.
+//      -- hash joins: trade off it not clear since average join size is very small
+
+//      -- make a master list of functions and refer to them by index only. Therefore we'll have much smaller data structures.
+//              not worth it just for memory savings
 
 
-use std::{env, fs, io, process};
+use std::{env, fmt, fs, io, process};
 use std::io::Write;
-use std::fmt::Write as FmtWrite;
+use std::fmt::{Formatter, Write as FmtWrite};
 use std::time::{Duration};
 use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, QR, Assert};
 use crate::parse::{parse_string_to_factbase, parse_function};
 use crate::query::{query, QueryResult, QueryReturn};
 use crate::solve::{solve};
-
 
 mod factbase;
 mod parse;
@@ -51,13 +52,27 @@ mod symbol;
 mod novelty;
 
 const NAME: &str = "Zoelver";
-const VERSION: &str = "v0.1";
+const VERSION: Option<&str> = option_env!("CARGO_PKG_VERSION");
 const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
-const MAX_SOLVE_ITERATIONS: u32 = 1_000_000;
+const MAX_SOLVE_ITERATIONS: u32 = 500_000;
 
-#[derive(Clone)]
+#[derive(Copy, Clone)]
+enum SolveStrategy {
+    BFS,
+    IW,
+}
+impl fmt::Display for SolveStrategy {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            SolveStrategy::BFS => { write!(f, "bfs") }
+            SolveStrategy::IW => { write!(f, "iw") }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 /// Mode: global settings
 pub struct Mode {
     verbose: bool,
@@ -65,17 +80,24 @@ pub struct Mode {
     // log: u32
     query_facts: bool,          // include facts in query searches
     query_inferences: bool,     // include inferences in query searches
+    query_actions: bool,
     query_level: u32,           // current query level
     deepest_query: u32,         // deepest query executed
     max_query_level: u32,       // maximum allowed query depth
+    solve_strategy: SolveStrategy,
+    capacity_new_nodes: usize,
+    capacity_used_nodes: usize,
+    capacity_iw_atoms:usize,
+    capacity_iw_pairs:usize,
     max_solve_iterations: u32,  // maximum number of solver iterations
     solve_iterations:u32,
     stats_nodes_created:u32,
+    stats_nodes_pruned:u32,
     stats_nodes_expanded:u32,
     stats_inferences_processed:u32,
     stats_merges_performed:u32,
     stats_tuples_compared:u32,
-    stats_avg_join_size:usize,
+    stats_avg_join_size:f32,
     stats_solve_time: Duration,
 }
 impl Mode {
@@ -84,29 +106,50 @@ impl Mode {
             verbose: false,
             query_facts: true,
             query_inferences: true,
+            query_actions: false,
             query_level: 0,
             deepest_query: 0,
             max_query_level: MAX_QUERY_LEVEL,
+            solve_strategy: SolveStrategy::IW,
+            capacity_new_nodes: 10,
+            capacity_used_nodes: 50,
+            capacity_iw_atoms: 1000,
+            capacity_iw_pairs: 20000,
             max_solve_iterations: MAX_SOLVE_ITERATIONS,
             solve_iterations: 0,
             stats_nodes_created: 0,
+            stats_nodes_pruned: 0,
             stats_nodes_expanded: 0,
             stats_inferences_processed: 0,
             stats_merges_performed: 0,
             stats_tuples_compared: 0,
-            stats_avg_join_size: 0,
+            stats_avg_join_size: 0.0,
             stats_solve_time: Duration::new(0, 0)
         }
     }
     fn reset_stats(&mut self) {
         self.solve_iterations = 0;
         self.stats_nodes_created = 0;
+        self.stats_nodes_pruned =  0;
         self.stats_nodes_expanded =  0;
         self.stats_inferences_processed = 0;
         self.stats_merges_performed = 0;
         self.stats_tuples_compared = 0;
-        self.stats_avg_join_size = 0;
+        self.stats_avg_join_size = 0.0;
         self.stats_solve_time = Duration::ZERO;
+    }
+    fn add_stats(&mut self, other: Mode) {
+        self.solve_iterations += other.solve_iterations;
+        self.stats_nodes_created += other.stats_nodes_created;
+        self.stats_nodes_pruned += other.stats_nodes_pruned;
+        self.stats_nodes_expanded += other.stats_nodes_expanded;
+        self.stats_inferences_processed += other.stats_inferences_processed;
+        self.stats_merges_performed += other.stats_merges_performed;
+        self.stats_tuples_compared += other.stats_tuples_compared;
+        self.stats_avg_join_size = (self.stats_avg_join_size + other.stats_avg_join_size)/2.0;
+        if other.deepest_query > self.deepest_query {
+            self.deepest_query = other.deepest_query;
+        }
     }
 }
 
@@ -199,12 +242,49 @@ fn max_cmd(user_cmd: &str, _factbase_ref: &mut FactBase, mode: &mut Mode) -> Res
     let input = user_cmd.trim();
     let r = input.parse::<u32>();
     match r {
-        Ok(max) => {
-            mode.max_solve_iterations = max;
-            println!("Max solve iterations = {}", mode.max_solve_iterations)
-        },
-        Err(_) => return Err(format!("Expected unsigned integer value in \"{}\"", user_cmd))
+        Ok(max) =>  mode.max_solve_iterations = max,
+        Err(_) => { }
     }
+    println!("Max solve iterations = {}", mode.max_solve_iterations);
+    Ok(())
+}
+
+fn cap_cmd(user_cmd: &str, _factbase_ref: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
+    let input = user_cmd.trim();
+    let args: Vec<&str> = input.split(',').collect();
+    // for x in args {
+    //     println!("\"{}\"", x);
+    // }
+    if let Some(val) = args.get(0) {
+        if val.len() > 0 {
+            match val.trim().parse::<usize>() {
+                Ok(v) => { mode.capacity_new_nodes = v }
+                Err(_) => { return Err(format!("Expecting unsigned integer for <new nodes> in {}", val)) }
+            }
+        }
+    }
+    if let Some(val) = args.get(1) {
+        match val.trim().parse::<usize>() {
+            Ok(v) => { mode.capacity_used_nodes = v }
+            Err(_) => {return Err(format!("Expecting unsigned integer for <used nodes> in {}", val)) }
+        }
+    }
+    if let Some(val) = args.get(2) {
+        match val.trim().parse::<usize>() {
+            Ok(v) => { mode.capacity_iw_atoms = v }
+            Err(_) => {return Err(format!("Expecting unsigned integer for <iw atoms> in {}", val)) }
+        }
+    }
+    if let Some(val) = args.get(3) {
+        match val.trim().parse::<usize>() {
+            Ok(v) => { mode.capacity_iw_pairs = v }
+            Err(_) => {return Err(format!("Expecting unsigned integer for <iw pairs> in {}", val)) }
+        }
+    }
+    println!("Capacity new nodes  = {}", mode.capacity_new_nodes);
+    println!("Capacity used nodes = {}", mode.capacity_used_nodes);
+    println!("Capacity iw atoms   = {}", mode.capacity_iw_atoms);
+    println!("Capacity iw pairs   = {}", mode.capacity_iw_pairs);
     Ok(())
 }
 
@@ -227,7 +307,7 @@ fn exit_cmd() {
 }
 
 /// query_cmd: execute query for specified term
-fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> QueryResult {
+fn query_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryResult {
     let function: String = user_cmd.split_whitespace().collect();
     if function.len() == 0 {
         return Err(format!("Expecting <term>."))
@@ -237,7 +317,8 @@ fn query_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Qu
         return Err(format!("Query target must be a <term>."))
     }
     mode.reset_stats();
-    let qr = query(&goal, factbase_ref, mode)?;
+    mode.query_actions = true;
+    let qr = query(&goal, &factbase.facts, &factbase.inferences, &factbase.actions, mode)?;
     if mode.verbose {
         print!("{} = {}", goal, qr);
     } else {
@@ -261,8 +342,8 @@ fn solve_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryR
     let sr = solve(&goal, factbase, mode)?;
     print!("{} = {}", goal, sr.qr);
     println!("Solution:");
-    for term in sr.history {
-        println!("{}", term);
+    for (id, term) in sr.history {
+        println!("[{}] {}", id, term);
     }
     Ok(sr.qr)
 }
@@ -288,16 +369,44 @@ fn assert_cmd(user_cmd: &str, last: &QueryReturn) -> Result <(), String> {
 
 /// stats_cmd: display run stats.
 fn stats_cmd(_user_cmd: &str, mode: &mut Mode) {
+    let nc = mode.stats_nodes_created;
     println!("----------------------------------");
-    println!("Solve time            = {:?} ms", mode.stats_solve_time.as_millis());
-    println!("Solve Iterations      = {}", mode.solve_iterations);
-    println!("Nodes Created         = {}", mode.stats_nodes_created);
-    println!("Nodes Expanded        = {}", mode.stats_nodes_expanded);
-    println!("Inferences Processed  = {}", mode.stats_inferences_processed);
-    println!("Merges performed      = {}", mode.stats_merges_performed);
-    println!("Tuples compared       = {}", mode.stats_tuples_compared);
-    println!("Avg. Join Size        = {}", mode.stats_avg_join_size);
-    println!("Deepest Query         = {}", mode.deepest_query);
+    println!("Solve Strategy        = {}",     mode.solve_strategy);
+    println!("Solve Time            = {:?}ms", mode.stats_solve_time.as_millis());
+    println!("Solve Iterations      = {}",     mode.solve_iterations);
+    println!("Nodes Created         = {}",     mode.stats_nodes_created);
+    if nc > 0 {
+        println!("Per Node              = {}ms", (mode.stats_solve_time.as_millis() as f32 /
+                                                            mode.stats_nodes_created as f32 * 1000.0).round() / 1000.0);
+        println!("Nodes Pruned          = {}%", mode.stats_nodes_pruned * 100 / mode.stats_nodes_created);
+        println!("Nodes Expanded        = {}%", mode.stats_nodes_expanded * 100 / mode.stats_nodes_created);
+    } else {
+        println!("Per Node              = {}ms", 0);
+        println!("Nodes Pruned          = {}%", 0);
+        println!("Nodes Expanded        = {}%", 0);
+    }
+    println!("Inferences Processed  = {}",     mode.stats_inferences_processed);
+    println!("Merges performed      = {}",     mode.stats_merges_performed);
+    println!("Tuples compared       = {}",     mode.stats_tuples_compared);
+    println!("Avg. Join Size        = {}",     mode.stats_avg_join_size);
+    println!("Deepest Query         = {}",     mode.deepest_query);
+    println!("----------------------------------");
+}
+
+
+/// stats_cmd: display run stats.
+fn strat_cmd(user_cmd: &str, mode: &mut Mode) {
+    let input = user_cmd.trim();
+    if input == "iw" {
+        mode.solve_strategy = SolveStrategy::IW;
+    } else if input == "bfs" {
+        mode.solve_strategy = SolveStrategy::BFS;
+    } else if input == "" {
+        //
+    } else {
+        println!("Invalid strategy.")
+    }
+    println!("Strategy = {}", mode.solve_strategy);
 }
 
 
@@ -311,7 +420,7 @@ fn syntax_cmd() {
  <variable>       -- <string> (e.g. 'var')
  <literal>        -- '='<string> (e.g., '=foo')
  <arg>            -- <literal> | <variable>
- <term>           -- <string>(<arg>, <arg>, ... )
+ <term>           -- <string>() | <string>(<arg>, <arg>, ... )
  <condition>      -- <term>, <term>, ...
  <fact>           -- <term>
  <inference>      -- <term>: <condition>
@@ -319,9 +428,9 @@ fn syntax_cmd() {
  <action>         -- <term>: <condition> > <assertion>
  <function>       -- <fact> | <inference> | <action>
  <factbase>       -- <function>, <function>, ...
- #                -- comment line
+ # | %            -- comment line
  -----------------------------------------------------
- Note: <literal> may only be used in <condition>";
+ Note: <literals> may only be used in <conditions>";
 
     println!("{}", s);
 }
@@ -349,22 +458,24 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
 
     // Command table
     let cmd_table: Vec<Cmd> = vec![
-        Cmd { name: "help",    desc: "h[elp]        ", func: Basic(no_cmd),      help: "Help", },
-        Cmd { name: "load",    desc: "l[oad]  <file>", func: Standard(load_cmd), help: "Load fact base config from <file>", },
-        Cmd { name: "show",    desc: "s[how]        ", func: Display(show_cmd),  help: "Show the function base", },
-        Cmd { name: "dump",    desc: "d[ump]        ", func: Display(dump_cmd),  help: "Dump the function base for debugging", },
-        Cmd { name: "input",   desc: "i[nput] <file>", func: Input(input_cmd),   help: "Input commands from <file>", },
-        Cmd { name: "?",       desc: "?[uery] <term>", func: Query(query_cmd),   help: "Query a <term>", },
-        Cmd { name: "$",       desc: "$[olve] <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
-        Cmd { name: "assert",  desc: "a[ssert]<data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
-        Cmd { name: "result",  desc: "r[esult]      ", func: QR(result_cmd),     help: "Display the last query result <data>", },
-        Cmd { name: "stats",   desc: "st[ats]       ", func: SetMode(stats_cmd), help: "display solve statistics", },
-        Cmd { name: "trace",   desc: "t[race]       ", func: Basic(no_cmd),      help: "Toggle tracing level", },
-        Cmd { name: "max",     desc: "m[ax] <9999>  ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
-        Cmd { name: "verbose", desc: "v[erbose]<on> ", func: SetMode(verb_cmd),  help: "Toggle verbose mode, or set \"on\" or \"off\"", },
-        Cmd { name: "syntax",  desc: "sy[ntax]      ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
-        Cmd { name: "exit",    desc: "e[xit]        ", func: Basic(exit_cmd),    help: "Exit the program", },
-        Cmd { name: "#",       desc: "#             ", func: Basic(no_cmd),      help: "Comment.", },
+        Cmd { name: "help",    desc: "h[elp]          ", func: Basic(no_cmd),      help: "Help", },
+        Cmd { name: "load",    desc: "l[oad]    <file>", func: Standard(load_cmd), help: "Load fact base config from <file>", },
+        Cmd { name: "show",    desc: "s[how]          ", func: Display(show_cmd),  help: "Show the function base", },
+        Cmd { name: "dump",    desc: "d[ump]          ", func: Display(dump_cmd),  help: "Dump the function base for debugging", },
+        Cmd { name: "input",   desc: "i[nput]   <file>", func: Input(input_cmd),   help: "Input commands from <file>", },
+        Cmd { name: "?",       desc: "?[uery]   <term>", func: Query(query_cmd),   help: "Query a <term>", },
+        Cmd { name: "$",       desc: "$[olve]   <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
+        Cmd { name: "assert",  desc: "a[ssert]  <data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
+        Cmd { name: "result",  desc: "r[esult]        ", func: QR(result_cmd),     help: "Display the last query result <data>", },
+        Cmd { name: "stats",   desc: "st[ats]         ", func: SetMode(stats_cmd), help: "display solve statistics", },
+        Cmd { name: "trace",   desc: "t[race]         ", func: Basic(no_cmd),      help: "Toggle tracing level", },
+        Cmd { name: "maximum", desc: "m[aximum] <val> ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
+        Cmd { name: "capacity",desc: "c[apacity]<vals>", func: Standard(cap_cmd),  help: "Set capacity: nodes new, nodes used, iw atoms, iw pairs", },
+        Cmd { name: "strat",   desc: "s[trategy]<name>", func: SetMode(strat_cmd), help: "Set solve strategy: \"bfs\", \"iw\", \"diw\"", },
+        Cmd { name: "verbose", desc: "v[erbose] on/off", func: SetMode(verb_cmd),  help: "Toggle verbose mode, or set \"on\" or \"off\"", },
+        Cmd { name: "syntax",  desc: "sy[ntax]        ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
+        Cmd { name: "exit",    desc: "e[xit]          ", func: Basic(exit_cmd),    help: "Exit the program", },
+        Cmd { name: "#",       desc: "#               ", func: Basic(no_cmd),      help: "Comment.", },
 
     ];
     // Helper functions
@@ -449,7 +560,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
 /// CLI main function
 fn main() {
 
-    println!("{} {} - {}", NAME, VERSION, GREETING);
+    println!("{} {} - {}", NAME, VERSION.unwrap_or("unknown"), GREETING);
 
     // initialize static values
     let mut factbase = FactBase::new();
