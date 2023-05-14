@@ -1,40 +1,62 @@
-use std::collections::HashSet;
-use crate::factbase::Term;
-use crate::solve::Action;
-#[derive(Clone, Copy)]
-enum F{
-    ADD,
-    MAX
-}
-fn h_add(goals: Vec<Term>, state: HashSet<Term>, actions: Vec<Action>) -> f32 {
-    h(goals, state, HashSet::new(), F::ADD, actions)
-}
+use crate::factbase::{FactBase, FunctionList};
 
-fn h_max(goals: Vec<Term>, state: HashSet<Term>, actions: Vec<Action>) -> f32 {
-    h(goals, state, HashSet::new(), F::MAX, actions)
-}
+fn setup(*)
+fn negation_normalize()
+    invert all preconditoin negations
+    add inverted asserts to all assertes -- watch for effect of inferences
 
-fn h(goals: Vec<Term>, state: HashSet<Term>, mut seen: HashSet<&Term>, func: F, actions: Vec<Action>) -> f32{
-    let h2 = |new_goals: Vec<Term>| -> f32 {
-        h(new_goals, state, seen, func, actions)
-    };
+Relax_normalize
+    Remve all deasserts
+    add condition vars to inference terms & actions
 
-    if goals.iter().all(|x| state.contains(x)){
-        0.
-    } else if goals.iter().all(|x| seen.contains(x)){
-        f32::INFINITY
-    } else if goals.len() > 1 {
-        let costs = goals.iter().map(|&x| h2(vec![x]));
-        match func{
-            F::ADD => costs.sum() + 1,
-            F::MAX => costs.reduce(|a,b|f32::max(a,b)).unwrap() + 1. // goals.len()>1 therefore no panic possible
+fn bind_values_to_conditions(function, qr)
+    bindings = vec![]
+    for valtuple in qr {
+        get_offset ... bind_goal_values_from(valtuple, function);
+        let relevant_facts = vec![];
+        for condition in function {
+            apply offsets ... bind_goal_values_to(function, condition);
+            relevant_facts.push()
         }
-    } else {
-        let goal = &goals[0];
-        seen.insert(goal);
-        actions.iter()
-            .filter(|&a| a.assertions.contains(goal))
-            .map(h2(goals))
-            .min()
+        bindings.push(relevant_facts);
     }
+    bindings
+}
+
+fn heuristic_cost(addmax: fn(usize, usize)->usize, facts: FunctionList, inferences: FunctionList, actions: FunctionList) {
+    negation_normalize();
+    relax_normalize
+
+    new node;
+    node.facts = facts
+    f0 = something
+    while goal not in facts and costs_not_stabilized {
+        //  action layer
+        action_costs = !vec[]
+        for all action rules {
+            if qr = eval_inference on action rules {
+        bindings = bind values to conditions (qr,
+        action_function)
+        for bound_action in bidings {
+        cost = calculate cost of action (bound_action)
+        action_costs.push( (bound_action,
+        cost) )
+    }
+    // fact layer
+    // todo: compute inferences
+    f_next = f_curr.clone();
+    for (bound_action, action_cost) in action_costs {
+        asserts = generate_asserts(boubd_action);
+        for fact in asserts {
+            cost = min(action_cost + 1, f_next.get(fact))
+        }
+
+        f_curr = f_next
+    }
+    for fact in goal {
+        goal_cost = max/sum (goal_cost, f_curr.get_cost(fact))
+    }
+    goal_cost
+    }
+
 }

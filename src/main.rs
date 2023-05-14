@@ -50,6 +50,7 @@ mod query;
 mod solve;
 mod symbol;
 mod novelty;
+mod heuristics;
 
 const NAME: &str = "Zoelver";
 const VERSION: Option<&str> = option_env!("CARGO_PKG_VERSION");
