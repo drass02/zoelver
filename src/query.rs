@@ -153,7 +153,8 @@ pub(crate) fn find<'a>(facts: &'a FunctionList,
 
 #[inline]
 /// eval_inference: evaluate dependent conditions through recursive calls, return results
-pub(crate) fn eval_inference(goal: &Function, function: &Function,
+pub(crate) fn eval_inference(goal: &Function, 
+                             function: &Function,
                              facts: &FunctionList,
                              inferences: &FunctionList,
                              actions: &FunctionList, mode: &mut Mode) -> QueryResult {

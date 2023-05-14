@@ -64,7 +64,7 @@ impl fmt::Display for Term {
 }
 
 /// Condition
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub struct Condition {
     pub(crate) term: Term,
     pub(crate) from_arg_map: Vec<Option<usize>>,
@@ -83,7 +83,7 @@ impl Condition {
 }
 
 /// Assertion
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Assertion {
     pub(crate) term: Term,
     pub(crate) to_arg_map: Vec<Option<usize>>
@@ -100,19 +100,13 @@ impl Assertion {
 }
 
 /// Function
-#[derive(Clone)]
+#[derive(Clone, Eq, Hash, PartialEq)]
 pub struct Function {
     pub(crate) term: Term,
     pub(crate) conditions: Vec<Condition>,
     pub(crate) assertions: Vec<Assertion>
 }
 
-impl PartialEq for Function {
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
-        self.term.name == other.term.name && self.term.arguments == other.term.arguments
-    }
-}
 impl Function {
     #[inline]
     pub(crate) fn new(term:Term) -> Function {
@@ -373,7 +367,7 @@ impl FactBase {
             // query to generate the list of existing facts and remove them from the result
             // assert the remaining facts
         }
-        todo!("normalize the functions once more !!!")
+        todo!("normalize the functions once more !!!");
         Ok(())
     }
 
