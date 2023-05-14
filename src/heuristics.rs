@@ -1,6 +1,7 @@
-use crate::factbase::{FactBase, FunctionList};
+/* use crate::factbase::{FactBase, FunctionList};
 
 fn setup(*)
+
 fn negation_normalize()
     invert all preconditoin negations
     add inverted asserts to all assertes -- watch for effect of inferences
@@ -10,7 +11,7 @@ Relax_normalize
     add condition vars to inference terms & actions
 
 fn bind_values_to_conditions(function, qr)
-    bindings = vec![]
+    let bindings = vec![];
     for valtuple in qr {
         get_offset ... bind_goal_values_from(valtuple, function);
         let relevant_facts = vec![];
@@ -25,6 +26,9 @@ fn bind_values_to_conditions(function, qr)
 
 fn heuristic_cost(addmax: fn(usize, usize)->usize, facts: FunctionList, inferences: FunctionList, actions: FunctionList) {
     negation_normalize();
+
+ */
+/*
     relax_normalize
 
     new node;
@@ -33,17 +37,21 @@ fn heuristic_cost(addmax: fn(usize, usize)->usize, facts: FunctionList, inferenc
     while goal not in facts and costs_not_stabilized {
         //  action layer
         action_costs = !vec[]
-        for all action rules {
-            if qr = eval_inference on action rules {
-        bindings = bind values to conditions (qr,
-        action_function)
-        for bound_action in bidings {
-        cost = calculate cost of action (bound_action)
-        action_costs.push( (bound_action,
-        cost) )
+        for all action in actions {
+            if qr = eval_inference(action) {
+                bindings = bind values to conditions (qr, action_function)
+                for bound_action in bidings {
+                    cost = calculate cost of action (bound_action)
+                    action_costs.push( (bound_action, cost) )
+                }
+            }
+        }
     }
+
+    // todo: compute cost inferences
+
     // fact layer
-    // todo: compute inferences
+
     f_next = f_curr.clone();
     for (bound_action, action_cost) in action_costs {
         asserts = generate_asserts(boubd_action);
@@ -59,4 +67,6 @@ fn heuristic_cost(addmax: fn(usize, usize)->usize, facts: FunctionList, inferenc
     goal_cost
     }
 
-}
+ */
+
+

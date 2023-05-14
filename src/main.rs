@@ -229,11 +229,17 @@ fn input_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode, last:
 /// load_cmd: load factbase from config file path (or "config" by fault) into factbase_ref.
 fn load_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
     let contents = read_file_arg(user_cmd, "config")?;
-    let fbase = match parse_string_to_factbase(contents, &mode) {
+    let mut fbase = match parse_string_to_factbase(contents, &mode) {
         Ok(f) => {println!("Factbase loaded ok."); f},
         Err(e) => return Err(e)
     };
+    fbase.negation_normalize()?;
+    println!("normalized-------------------\n{}", fbase);
+    dump_cmd(&fbase);
+    fbase.relax();
+    println!("relaxed----------------------\n{}", fbase);
     *factbase_ref = fbase;
+
     Ok(())
 }
 

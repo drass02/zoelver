@@ -14,14 +14,22 @@ pub fn parse_string_to_factbase(contents: String, mode: &Mode) -> Result<FactBas
         if line.starts_with('#') || line.len() == 0 || line.starts_with('%') {
             continue;
         }
-        let function = match parse_function(line) {
+        let mut ln: &str = &line[0..];
+        let mut is_entity = false;
+        if line.starts_with('@') {
+            is_entity = true;
+            ln = &line[1..];
+        }
+        let function = match parse_function(ln.to_string()) {
             Ok(f) => f,
             Err(e) => {
                 return Err(format!("{} on line #{}: \"{}\"", e, n + 1, l));
             }
         };
-        if function.is_fact() {
-            factbase.facts.add(function);
+        if is_entity {
+            factbase.entities.add(function)
+        } else if function.is_fact() {
+            factbase.facts.add(function)
         } else if function.is_action() {
             factbase.actions.add(function)
         } else {
