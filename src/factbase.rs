@@ -2,7 +2,8 @@
 
 use std::fmt;
 use std::fmt::{Formatter};
-use itertools::iproduct;
+use itertools::{Itertools};
+use crate::query::query;
 use crate::symbol::Symbol;
 
 /// Argument
@@ -296,7 +297,7 @@ impl FactBase {
         if let Some(ix) = self.entities.list.iter().position(|f|f.term.name == var.name) {
             Some(self.entities.list[ix].term.arguments.clone())
         } else {
-           None
+            None
         }
     }
 
@@ -358,24 +359,28 @@ impl FactBase {
         fact_todo.sort();
         fact_todo.dedup();
         for term in fact_todo {
-            let domains = term.arguments.iter().map(|x| self.get_domain(x).ok_or(
-                format!("Unable to find domain for argument {} in {}", x, term)));
-            for args in iproduct!(domains) {
-                let f = Function::new(Term::new(term.name, false, args?.into_iter().map(|a| a).collect()));
-                println!("new func: {}", f);
+            let domains: Vec<Vec<Argument>> = term.arguments.iter()
+                .map(|x| self.get_domain(x).ok_or(format!("Cannot find domain of variable {}", x)))
+                .collect::<Result<Vec<_>, String>>()?;
+            let mut new_facts = vec![];
+            for args in domains.into_iter().multi_cartesian_product() {
+                let mut f = Function::new(Term::new(term.name, false, args));
+                f.normalize()?;
+                // todo: query to generate the list of existing facts and remove them from the result
+                if query(){
+                    // I think we have to bind and then do some stuff? idk
+                    self.facts.list.push(f);
+                }
             }
-            // query to generate the list of existing facts and remove them from the result
-            // assert the remaining facts
         }
-        todo!("normalize the functions once more !!!");
         Ok(())
     }
 
 
 
     /// relax: return a relaxed version of the factbase.
-    // relaxed version implies all de-asserts, and
-    //     add any missing condition vars to inference terms & actions
+    // relaxed fact base removes all deasserts,
+    // and guarantees heads of actions contain all variables that appear in preconditions
     pub (crate) fn relax(&mut self) {
         // remove all de-asserts
         for action in &mut self.actions.list{
