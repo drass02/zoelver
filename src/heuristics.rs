@@ -1,4 +1,4 @@
-/*
+
 use crate::factbase::{FactBase, Function, FunctionList, Term};
 use crate::query::{eval_inference, query, QueryResult};
 use crate::Mode;
@@ -23,13 +23,13 @@ pub(crate) fn h_max(
 }
 
 // fn bind_qr_to_function(function, qr){
-//     bindings = vec![]
+//     bindings = vec![];
 //     for valtuple in qr {
 //         get_offset ... bind_goal_values_from(valtuple, function);
 //         let relevant_facts = vec![];
 //         for condition in function {
 //             apply offsets ... bind_goal_values_to(function, condition);
-//             relevant_facts.push()
+//             relevant_facts.push();
 //         }
 //         bindings.push(relevant_facts);
 //     }
@@ -40,7 +40,7 @@ type FactCostSet = HashMap<Term, usize>;
 type ActionCostSet = HashMap<Function, usize>;
 
 /// Compute the cost of a bound function (action/inference) by inspecting the cost of its pre-conditions
-fn function_cost(function: &Function, fact_costs: &FactCostSet, addmax: fn(usize, usize) -> usize) -> Result<usize, String> {
+fn inference_cost(function: &Function, fact_costs: &FactCostSet, addmax: fn(usize, usize) -> usize) -> Result<usize, String> {
     let mut f_cost = 0;
     for cond in function.conditions.iter() {
         let cond_cost = fact_costs.get(&cond.term)
@@ -49,9 +49,18 @@ fn function_cost(function: &Function, fact_costs: &FactCostSet, addmax: fn(usize
     }
     if function.is_action(){
         Ok(f_cost + 1)
-    } else {
+    } else if function.is_inference(){
         Ok(f_cost)
+    } else {
+        Err("inference_cost() called on a fact in heuristic evaluation".to_string())
     }
+}
+
+fn inference_bindings(func: &Function, facts: &FunctionList, inferences: &FunctionList, actions: &FunctionList, mode: &mut Mode)
+                      -> Result<Vec<Function>, String>{
+    let qr = eval_inference(func, func, facts, inferences, actions, mode)?;
+    let bindings: Vec<Function> = vec![]; // bind_qr(func, qr);
+    Ok(bindings)
 }
 
 /// Compute the h_add or h_max cost of a goal, given a current fact base
@@ -66,23 +75,17 @@ fn h_generic(
     fbase.relax();
     let mut facts = fbase.facts;
     let inferences = fbase.inferences;
-    let mut actions = fbase.actions;
+    let actions = fbase.actions;
 
     let mut fact_costs = FactCostSet::new(); //::from(facts.list.iter().map(|x| (x, 0)).collect());
     let mut action_costs = ActionCostSet::new();
 
-    let get_bindings = |func| {
-        let qr = eval_inference(func, func, &facts, &inferences, &actions, mode)?;
-        let bindings:Vec<Function> = vec![]; // bind_qr(func, qr);
-        Ok::<Vec<Function>, String>(bindings)
-    };
-
     loop {
         //  action layer
         for a in actions.list.iter() {
-            if let Ok(bindings) = get_bindings(a){
+            if let Ok(bindings) = inference_bindings(a, &facts, &inferences, &actions, mode){
                 for bound_action in bindings {
-                    let cost = function_cost(&bound_action, &fact_costs, addmax)?;
+                    let cost = inference_cost(&bound_action, &fact_costs, addmax)?;
                     action_costs.insert(bound_action, cost);
                 }
             }
@@ -91,16 +94,18 @@ fn h_generic(
         // fact layer
         let mut all_costs_same = true; // break if true by end of fact layer
 
-        for (bound_action, action_cost) in action_costs {
-            let asserts = bound_action.assertions;
-            for fact in asserts {
-                if !fact_costs.contains_key(&fact.term) {
-                    facts.list.push(Function::new(fact.term.clone()));
-                    all_costs_same = false;
-                } else {
-                    let Some(&fact_cost) = fact_costs.get(&fact.term);
-                    if action_cost < fact_cost {
-                        fact_costs.insert(fact.term, action_cost);
+        for (bound_action, action_cost) in action_costs.iter() {
+            for fact in bound_action.assertions.iter() {
+                let fact_cost_check = fact_costs.get(&fact.term);
+                match fact_cost_check {
+                    Some(fact_cost) => {
+                        if action_cost < fact_cost {
+                            fact_costs.insert(fact.term.clone(), *action_cost); // update cost
+                            all_costs_same = false;
+                        }
+                    }
+                    None => {
+                        facts.list.push(Function::new(fact.term.clone()));
                         all_costs_same = false;
                     }
                 }
@@ -109,9 +114,9 @@ fn h_generic(
 
         // inferences
         for inf in inferences.list.iter(){
-            if let Ok(bindings) = get_bindings(inf){
+            if let Ok(bindings) = inference_bindings(inf, &facts, &inferences, &actions, mode){
                 for bound_inference in bindings{
-                    let cost = function_cost(&bound_inference, &fact_costs, addmax)?;
+                    let cost = inference_cost(&bound_inference, &fact_costs, addmax)?;
                     fact_costs.insert(bound_inference.term, cost);
                 }
             }
@@ -124,14 +129,20 @@ fn h_generic(
 
     match query(&goal, &facts, &inferences, &FunctionList::new(), mode){
         Ok(_) => {
-            let bindings = get_bindings(&goal)?;
-            function_cost(&bindings[0], &fact_costs, addmax)
+            if goal.is_fact(){
+                let cost_check = fact_costs.get(&goal.term);
+                match cost_check {
+                    Some(&cost) => Ok(cost),
+                    None => Err("heuristic computation found path to goal fact, but cost is missing from fact_costs".to_string())
+                }
+            } else {
+                let bindings = inference_bindings(&goal, &facts, &inferences, &actions, mode)?;
+                inference_cost(&bindings[0], &fact_costs, addmax)
+            }
         }
         Err(_) => {
             Ok(usize::MAX)
-
         }
     }
 
 }
-*/
