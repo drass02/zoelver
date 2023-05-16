@@ -1,9 +1,9 @@
 /// factbase.rs
 
 use std::fmt;
+use std::collections::HashSet;
 use std::fmt::{Formatter};
 use itertools::{Itertools};
-use crate::query::query;
 use crate::symbol::Symbol;
 
 /// Argument
@@ -36,7 +36,6 @@ pub struct Term {
     is_negation: bool,
     pub(crate) arguments: Vec<Argument>,
 }
-
 impl Term {
     #[inline]
     pub(crate) fn new(name: Symbol, is_negation: bool, arguments: Vec<Argument>) -> Term {
@@ -47,7 +46,6 @@ impl Term {
     #[inline]
     pub(crate) fn is_negation(&self) -> bool {self.is_negation}
 }
-
 impl fmt::Display for Term {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         if self.is_negation {
@@ -108,6 +106,12 @@ pub struct Function {
     pub(crate) assertions: Vec<Assertion>
 }
 
+// impl PartialEq for Function {
+//     #[inline]
+//     fn eq(&self, other: &Self) -> bool {
+//         self.term.name == other.term.name && self.term.arguments == other.term.arguments
+//     }
+// }
 impl Function {
     #[inline]
     pub(crate) fn new(term:Term) -> Function {
@@ -270,6 +274,7 @@ impl FunctionList {
         self.list.push(function);
     }
 }
+
 impl fmt::Display for FunctionList {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         for function in &self.list {
@@ -292,7 +297,7 @@ impl FactBase {
     pub(crate) fn new() -> FactBase {
         Self { facts:FunctionList::new(), inferences:FunctionList::new(), actions:FunctionList::new(), entities:FunctionList::new()}
     }
-    /// get_domain: returns a vector of permissible argument values for the variable
+    /// get_domain: returns a vector of permissible argument values for the variable from corresponding entity definition.
     fn get_domain(&self, var: &Argument) -> Option<Vec<Argument>> {
         if let Some(ix) = self.entities.list.iter().position(|f|f.term.name == var.name) {
             Some(self.entities.list[ix].term.arguments.clone())
@@ -300,7 +305,6 @@ impl FactBase {
             None
         }
     }
-
     /// negation_normalize: re-state factbase with positive equivalents for negated conditions
     // Restate negated conditions and generate associated inverted facts and self-referencing conditions
     // e.g., !locked() condition becomes not_locked() condition and generates all not_locked() facts.
@@ -308,8 +312,16 @@ impl FactBase {
     // e.g., locked() assertion generates not_locked() de-assert
     // e.g., !locked() de-assert generates not_locked() assert
     pub (crate) fn negation_normalize(&mut self) -> Result <(), String> {
-        let mut fact_todo: Vec<Term> = vec![];
-        let mut self_inferences = vec![];
+        let mut fact_todo: Vec<Term> = vec![]; // collects the facts that must be added later.
+        let mut self_inferences = vec![]; // records self-refferring inferences.
+        let mut invert = |condition: &mut Condition| {
+            if condition.is_negation() {
+                fact_todo.push(condition.term.clone());
+                condition.term.name = ("^".to_owned() + &condition.term.name.to_string()).into();
+                condition.term.is_negation = false;
+            }
+        };
+        // process inferences
         for inference in &mut self.inferences.list {
             // add inversion for all self-referencing inferences ... could be overkill but so be it.
             if inference.conditions.len() == 1 && inference.term.name == inference.conditions[0].term.name {
@@ -317,26 +329,21 @@ impl FactBase {
                 let name = ("^".to_owned() + &inference.term.name.to_string()).into();
                 new_inference.term.name = name;
                 new_inference.conditions[0].term.name = name;
+                new_inference.normalize()?;
                 self_inferences.push(new_inference);
             } else {
                 // otherwise, deal with any negated conditions in the inference.
-                for mut condition in &mut inference.conditions {
-                    if condition.is_negation() {
-                        condition.term.name = ("^".to_owned() + &condition.term.name.to_string()).into();
-                        condition.term.is_negation = false;
-                        fact_todo.push(condition.term.clone());
-                    }
+                for condition in &mut inference.conditions {
+                    invert(condition);
                 }
+            inference.normalize()?;
             }
         }
         self.inferences.list.append(&mut self_inferences.clone());
+        // process actions
         for action in self.actions.list.iter_mut() {
-            for mut condition in action.conditions.iter_mut() {
-                if condition.is_negation() {
-                    condition.term.name = ("^".to_owned() + &condition.term.name.to_string()).into();
-                    condition.term.is_negation = false;
-                    fact_todo.push(condition.term.clone());
-                }
+            for condition in action.conditions.iter_mut() {
+                invert(condition);
             }
             let mut new_assertions: Vec<Assertion> = vec![];
             for assertion in &action.assertions {
@@ -346,7 +353,8 @@ impl FactBase {
                     new_assert = Assertion::new(Term::new(name, false, assertion.term.arguments.clone()));
                 } else {
                     new_assert = Assertion::new(Term::new(name, true, assertion.term.arguments.clone()));
-                    if let Some(ix) = self_inferences.iter().position(|inference| inference.term.name == new_assert.term.name) {
+                    if let Some(ix) = self_inferences.iter()
+                        .position(|inference| inference.term.name == new_assert.term.name) {
                         new_assertions.push(new_assert.clone());
                         new_assert.term.arguments = self_inferences[ix].conditions[0].term.arguments.clone();
                     }
@@ -354,21 +362,28 @@ impl FactBase {
                 new_assertions.push(new_assert);
             }
             action.assertions.append(&mut new_assertions);
+            action.normalize()?;
         }
         // add inverted facts for any inverted conditions we added.
         fact_todo.sort();
         fact_todo.dedup();
         for term in fact_todo {
+            // get all existing facts for this term
+            let existing_facts: HashSet<Vec<Argument>> = {
+                let mut set :HashSet<Vec<Argument>> = Default::default();
+                for f in &self.facts.list { if f.term.name == term.name { set.insert(f.term.arguments.clone()); } }
+                set };
+            // get domains for each argument
             let domains: Vec<Vec<Argument>> = term.arguments.iter()
-                .map(|x| self.get_domain(x).ok_or(format!("Cannot find domain of variable {}", x)))
+                .map(|x| self.get_domain(x)
+                .ok_or(format!("Unable to find entity definition for variable \"{}\"", x)))
                 .collect::<Result<Vec<_>, String>>()?;
-            let mut new_facts = vec![];
+            // generate all possible variants of argments
             for args in domains.into_iter().multi_cartesian_product() {
-                let mut f = Function::new(Term::new(term.name, false, args));
-                f.normalize()?;
-                // todo: query to generate the list of existing facts and remove them from the result
-                if query(){
-                    // I think we have to bind and then do some stuff? idk
+                // add facts for each variant provided it's not already in the factbase
+                if let None = existing_facts.get(&args) {
+                    let name = ("^".to_owned() + &term.name.to_string()).into();
+                    let f = Function::new(Term::new(name, false, args));
                     self.facts.list.push(f);
                 }
             }
@@ -381,7 +396,7 @@ impl FactBase {
     /// relax: return a relaxed version of the factbase.
     // relaxed fact base removes all deasserts,
     // and guarantees heads of actions contain all variables that appear in preconditions
-    pub (crate) fn relax(&mut self) {
+    pub (crate) fn relax(&mut self) -> Result <(), String> {
         // remove all de-asserts
         for action in &mut self.actions.list{
             let mut new_asserts: Vec<Assertion> = vec![];
@@ -391,6 +406,7 @@ impl FactBase {
                 }
             }
             action.assertions = new_asserts;
+            action.normalize()?;
         }
         // add missing variables to actions and inferences
         for action in &mut self.actions.list {
@@ -405,15 +421,16 @@ impl FactBase {
             new_args.sort();
             new_args.dedup();
             action.term.arguments.append(&mut new_args);
+            action.normalize()?;
         }
-        todo!("normalize the functions once more !!!")
+    Ok(())
     }
 }
 impl fmt::Display for FactBase {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.entities).unwrap();
         write!(f, "{}", self.facts).unwrap();
         write!(f, "{}", self.inferences).unwrap();
-        write!(f, "{}", self.actions).unwrap();
-        write!(f, "{}", self.entities)
+        write!(f, "{}", self.actions)
     }
 }

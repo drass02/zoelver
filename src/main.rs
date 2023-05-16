@@ -1,6 +1,10 @@
 // Zoelver main
-// completed: fixed out of bounds indexing when inference conditions do not include any inference arguments
-// completed: calling dedup only for inferences which require it.
+// added: negnorm command to negative_normalize factbase for debugging.
+// added: relax command for debugging.
+// fixed: altered functions in negation_normalize() and relax() are now function.normalized().
+// fixed: negation_normalize() now does not add negated fact variants for facts that are in the factbase.
+// fixed: stopped using PartialEq in .retain() closure in apply_asserts()
+// fixed: reinstated filter on deduping only when necessary.
 /// todo
 //      % create a 'results' dictionary with results for all conditions except 'facts_only' results.
 //      % when evaluating, we first look to see if there are values for any flagged conditions, and if so, we use them rather than evaluating.
@@ -21,7 +25,6 @@
 // todo select whether the goal query should be tested on node creation or selection.
 // todo test with gripper problem in iCloud/slowver/image
 // todo prevent literals in facts and assertions ?
-// Items to look into if shown to be Hot Items:
 // Demoted items:
 //      -- eliminate/reduce clone of fact_list in apply_asserts. --> experiment with fixed length arg_array. No lock.
 //      -- Early exit from inference if there are no affirmative values for negated conditions
@@ -39,7 +42,7 @@ use std::io::Write;
 use std::fmt::{Formatter, Write as FmtWrite};
 use std::time::{Duration};
 use factbase::FactBase;
-use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, QR, Assert};
+use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, Xform, QR, Assert};
 use crate::parse::{parse_string_to_factbase, parse_function};
 use crate::query::{query, QueryResult, QueryReturn};
 use crate::solve::{solve};
@@ -50,7 +53,7 @@ mod query;
 mod solve;
 mod symbol;
 mod novelty;
-mod heuristics;
+// mod heuristics;
 
 const NAME: &str = "Zoelver";
 const VERSION: Option<&str> = option_env!("CARGO_PKG_VERSION");
@@ -179,6 +182,23 @@ fn show_cmd(factbase_ref: &FactBase) {
     print!("{}", factbase_ref);
 }
 
+
+/// xform_cmd: display factbase
+fn negnorm_cmd(factbase: &mut FactBase) -> Result <(), String> {
+    factbase.negation_normalize()?;
+    println!("Factbase transformation complete.");
+    Ok(())
+}
+
+
+/// xform_cmd: display factbase
+fn relax_cmd(factbase: &mut FactBase) -> Result <(), String> {
+    factbase.relax()?;
+    println!("Factbase transformation complete.");
+    Ok(())
+}
+
+
 /// dump_cmd: display factbase in debug format
 fn dump_cmd(factbase_ref: &FactBase) {
     println!("Zoelver Factbase");
@@ -226,20 +246,14 @@ fn input_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode, last:
     Ok(())
 }
 
-/// load_cmd: load factbase from config file path (or "config" by fault) into factbase_ref.
-fn load_cmd(user_cmd: &str, factbase_ref: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
+/// load_cmd: load factbase from config file path (or "config" by fault).
+fn load_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> Result <(), String> {
     let contents = read_file_arg(user_cmd, "config")?;
-    let mut fbase = match parse_string_to_factbase(contents, &mode) {
+    let fbase = match parse_string_to_factbase(contents, &mode) {
         Ok(f) => {println!("Factbase loaded ok."); f},
         Err(e) => return Err(e)
     };
-    fbase.negation_normalize()?;
-    println!("normalized-------------------\n{}", fbase);
-    dump_cmd(&fbase);
-    fbase.relax();
-    println!("relaxed----------------------\n{}", fbase);
-    *factbase_ref = fbase;
-
+    *factbase = fbase;
     Ok(())
 }
 
@@ -421,7 +435,7 @@ fn strat_cmd(user_cmd: &str, mode: &mut Mode) {
 fn syntax_cmd() {
 
     let s =
-"Zoelver Factbase Syntax
+        "Zoelver Factbase Syntax
  -----------------------------------------------------
  <string>         -- alphanumeric characters and '_'
  <variable>       -- <string> (e.g. 'var')
@@ -429,11 +443,12 @@ fn syntax_cmd() {
  <arg>            -- <literal> | <variable>
  <term>           -- <string>() | <string>(<arg>, <arg>, ... )
  <condition>      -- <term>, <term>, ...
+ <entity>         -- <term>
  <fact>           -- <term>
  <inference>      -- <term>: <condition>
  <assertion>      -- <term> | !<term>, ...
  <action>         -- <term>: <condition> > <assertion>
- <function>       -- <fact> | <inference> | <action>
+ <function>       -- <entity> | <fact> | <inference> | <action>
  <factbase>       -- <function>, <function>, ...
  # | %            -- comment line
  -----------------------------------------------------
@@ -446,6 +461,7 @@ fn syntax_cmd() {
 pub enum Com<'a> {
     Basic(fn()),
     Display(fn(&FactBase)),
+    Xform(fn(&mut FactBase) -> Result <(), String>),
     Standard(fn(&'a str, &mut FactBase, &mut Mode) -> Result <(), String>),
     SetMode(fn(&'a str, &mut Mode)),
     Input(fn(&'a str, &mut FactBase, &mut Mode, &mut QueryReturn) -> Result <(), String>),
@@ -467,8 +483,10 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
     let cmd_table: Vec<Cmd> = vec![
         Cmd { name: "help",    desc: "h[elp]          ", func: Basic(no_cmd),      help: "Help", },
         Cmd { name: "load",    desc: "l[oad]    <file>", func: Standard(load_cmd), help: "Load fact base config from <file>", },
-        Cmd { name: "show",    desc: "s[how]          ", func: Display(show_cmd),  help: "Show the function base", },
-        Cmd { name: "dump",    desc: "d[ump]          ", func: Display(dump_cmd),  help: "Dump the function base for debugging", },
+        Cmd { name: "negnorm", desc: "n[egnorm]       ", func: Xform(negnorm_cmd), help: "Negation normalize factbase.", },
+        Cmd { name: "relax",   desc: "r[elax]         ", func: Xform(relax_cmd),   help: "Generate \"relaxed\" version of the factbase.", },
+        Cmd { name: "show",    desc: "s[how]          ", func: Display(show_cmd),  help: "Show the fact base", },
+        Cmd { name: "dump",    desc: "d[ump]          ", func: Display(dump_cmd),  help: "Dump the fact base for debugging", },
         Cmd { name: "input",   desc: "i[nput]   <file>", func: Input(input_cmd),   help: "Input commands from <file>", },
         Cmd { name: "?",       desc: "?[uery]   <term>", func: Query(query_cmd),   help: "Query a <term>", },
         Cmd { name: "$",       desc: "$[olve]   <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
@@ -513,6 +531,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
     fn format_help(cmd_table: Vec<Cmd>) -> String {
         let mut help_string = String::new();
         write!(help_string, "{} Help\n", NAME).unwrap();
+
         write!(help_string, "------------------------------------------------------\n").unwrap();
         for com in cmd_table {
             write!(help_string, "{} - {}\n", com.desc, com.help).unwrap();
@@ -538,6 +557,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
                 let user_cmd = my_strip_prefix(user_cmd, c.name);
                 func(user_cmd, mode); Ok(None) }
             Display(func) => { func(factbase); Ok(None) }
+            Xform(func) => { func(factbase)?; Ok(None) }
             Standard(func)   => {
                 let user_cmd = my_strip_prefix(user_cmd, c.name);
                 func(user_cmd, factbase, mode)?;

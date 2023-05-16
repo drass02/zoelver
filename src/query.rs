@@ -299,9 +299,10 @@ fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &Q
             new_query_values.push(new_tuple);
         }
     }
-    // if new_query_values.len() > 0 && new_query_values[0].len() < query_return.values[0].len() {
+    // dedup if new values have fewer elements that original result.
+    if new_query_values.len() > 0 && new_query_values[0].len() < query_return.values[0].len() {
         dedup(&mut new_query_values);
-    // }
+    }
     new_query_values
 }
 

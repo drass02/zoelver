@@ -78,7 +78,7 @@ impl SolveNode {
             // apply it
             if func.term.is_negation() {
                 // println!("Assert {}: ", &func);
-                new_facts.list.retain(|f| *f != func);
+                new_facts.list.retain(|f| (*f).term.name != func.term.name || *f.term.arguments != func.term.arguments);
             } else {
                 // println!("Assert {}: ", &func);
                 new_facts.list.push(func);

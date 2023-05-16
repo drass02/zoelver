@@ -1,3 +1,4 @@
+/*
 use crate::factbase::{FactBase, Function, FunctionList, Term};
 use crate::query::{eval_inference, query, QueryResult};
 use crate::Mode;
@@ -67,13 +68,13 @@ fn h_generic(
     let inferences = fbase.inferences;
     let mut actions = fbase.actions;
 
-    let mut fact_costs = FactCostSet::from(facts.list.iter().map(|x| (x, 0)).collect());
+    let mut fact_costs = FactCostSet::new(); //::from(facts.list.iter().map(|x| (x, 0)).collect());
     let mut action_costs = ActionCostSet::new();
 
     let get_bindings = |func| {
         let qr = eval_inference(func, func, &facts, &inferences, &actions, mode)?;
-        let bindings = bind_qr(func, qr);
-        Ok(bindings)
+        let bindings:Vec<Function> = vec![]; // bind_qr(func, qr);
+        Ok::<Vec<Function>, String>(bindings)
     };
 
     loop {
@@ -133,3 +134,4 @@ fn h_generic(
     }
 
 }
+*/
