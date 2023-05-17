@@ -1,6 +1,6 @@
 
 use crate::factbase::{FactBase, Function, FunctionList, Term};
-use crate::query::{eval_inference, query, QueryResult};
+use crate::query::{eval_inference, query, bind_values_to_function};
 use crate::Mode;
 use std::cmp;
 use std::collections::{HashMap};
@@ -42,7 +42,7 @@ fn h_generic(
         //  action layer
         for a in actions.list.iter() {
             if let Ok(bindings) = inference_bindings(a, &facts, &inferences, &actions, mode){
-                for bound_action in bindings {
+                for bound_action in bindings.list {
                     let cost = inference_cost(&bound_action, &fact_costs, addmax)?;
                     action_costs.insert(bound_action, cost);
                 }
@@ -73,7 +73,7 @@ fn h_generic(
         // inferences
         for inf in inferences.list.iter(){
             if let Ok(bindings) = inference_bindings(inf, &facts, &inferences, &actions, mode){
-                for bound_inference in bindings{
+                for bound_inference in bindings.list {
                     let cost = inference_cost(&bound_inference, &fact_costs, addmax)?;
                     fact_costs.insert(bound_inference.term, cost);
                 }
@@ -95,7 +95,7 @@ fn h_generic(
                 }
             } else {
                 let bindings = inference_bindings(&goal, &facts, &inferences, &actions, mode)?;
-                inference_cost(&bindings[0], &fact_costs, addmax)
+                inference_cost(&bindings.list[0], &fact_costs, addmax)
             }
         }
         Err(_) => {
@@ -111,19 +111,6 @@ fn h_generic(
     }
     cost
 }
-// fn bind_qr_to_function(function, qr){
-//     bindings = vec![];
-//     for valtuple in qr {
-//         get_offset ... bind_goal_values_from(valtuple, function);
-//         let relevant_facts = vec![];
-//         for condition in function {
-//             apply offsets ... bind_goal_values_to(function, condition);
-//             relevant_facts.push();
-//         }
-//         bindings.push(relevant_facts);
-//     }
-//     bindings
-// }
 
 type FactCostSet = HashMap<Term, usize>;
 type ActionCostSet = HashMap<Function, usize>;
@@ -146,8 +133,8 @@ fn inference_cost(function: &Function, fact_costs: &FactCostSet, addmax: fn(usiz
 }
 
 fn inference_bindings(func: &Function, facts: &FunctionList, inferences: &FunctionList, actions: &FunctionList, mode: &mut Mode)
-                      -> Result<Vec<Function>, String>{
+                      -> Result<FunctionList, String>{
     let qr = eval_inference(func, func, facts, inferences, actions, mode)?;
-    let bindings: Vec<Function> = vec![]; // bind_qr(func, qr);
+    let bindings: FunctionList = bind_values_to_function(func, &qr)?;
     Ok(bindings)
 }

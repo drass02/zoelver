@@ -278,7 +278,7 @@ fn bind_values_to_condition(goal: &Function, condition: &Condition) -> Function 
 /// bind_values_to_function: bind values from a <query_return> to all terms of said function
 /// returns a vector of functions with all values instantiated.
 #[inline]
-fn bind_values_to_function(function: &Function, qr: &QueryReturn) -> Result<FunctionList, String> {
+pub(crate) fn bind_values_to_function(function: &Function, qr: &QueryReturn) -> Result<FunctionList, String> {
     let mut func = function.clone();
     if qr.values.len() > 0 && qr.values[0].len() != function.term.arguments.len() {
         return Err(format!("Number of arguments in function prototype \"{}\" do not match passed values: ... {}", function.term, qr));
