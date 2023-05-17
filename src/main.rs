@@ -312,11 +312,7 @@ fn query_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryR
     mode.reset_stats();
     mode.query_actions = true;
     let qr = query(&goal, &factbase.facts, &factbase.inferences, &factbase.actions, mode)?;
-    if mode.verbose {
-        print!("{} = {}", goal, qr);
-    } else {
-        println!("{} = {}", goal, qr.status)
-    }
+    print!("{} = {}", goal, qr);
     Ok(qr)
 }
 
@@ -422,7 +418,7 @@ fn syntax_cmd() {
  <action>         -- <term>: <condition> > <assertion>
  <function>       -- <entity> | <fact> | <inference> | <action>
  <factbase>       -- <function>, <function>, ...
- # | %            -- comment line
+ <comment>        -- '#' | '%'
  -----------------------------------------------------
  Note: <literals> may only be used in <conditions>";
 
@@ -463,7 +459,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "?",       desc: "?[uery]   <term>", func: Query(query_cmd),   help: "Query a <term>", },
         Cmd { name: "$",       desc: "$[olve]   <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
         Cmd { name: "assert",  desc: "a[ssert]  <data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
-        Cmd { name: "result",  desc: "r[esult]        ", func: QR(result_cmd),     help: "Display the last query result <data>", },
+        Cmd { name: "result",  desc: "res[ult]        ", func: QR(result_cmd),     help: "Display the last query result <data>", },
         Cmd { name: "stats",   desc: "st[ats]         ", func: SetMode(stats_cmd), help: "display solve statistics", },
         Cmd { name: "trace",   desc: "t[race]         ", func: Basic(no_cmd),      help: "Toggle tracing level", },
         Cmd { name: "maximum", desc: "m[aximum] <val> ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
