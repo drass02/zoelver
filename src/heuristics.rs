@@ -7,77 +7,35 @@ use std::collections::{HashMap};
 use std::ops::Add;
 
 pub(crate) fn h_add(
-    goal: Function,
-    fbase: FactBase,
+    goal: &Function,
+    fbase: &FactBase,
     mode: &mut Mode,
 ) -> Result<usize, String> {
     h_generic(usize::add, goal, fbase, mode)
 }
 
 pub(crate) fn h_max(
-    goal: Function,
-    fbase: FactBase,
+    goal: &Function,
+    fbase: &FactBase,
     mode: &mut Mode,
 ) -> Result<usize, String> {
     h_generic(cmp::max, goal, fbase, mode)
 }
 
-// fn bind_qr_to_function(function, qr){
-//     bindings = vec![];
-//     for valtuple in qr {
-//         get_offset ... bind_goal_values_from(valtuple, function);
-//         let relevant_facts = vec![];
-//         for condition in function {
-//             apply offsets ... bind_goal_values_to(function, condition);
-//             relevant_facts.push();
-//         }
-//         bindings.push(relevant_facts);
-//     }
-//     bindings
-// }
-
-type FactCostSet = HashMap<Term, usize>;
-type ActionCostSet = HashMap<Function, usize>;
-
-/// Compute the cost of a bound function (action/inference) by inspecting the cost of its pre-conditions
-fn inference_cost(function: &Function, fact_costs: &FactCostSet, addmax: fn(usize, usize) -> usize) -> Result<usize, String> {
-    let mut f_cost = 0;
-    for cond in function.conditions.iter() {
-        let cond_cost = fact_costs.get(&cond.term)
-            .ok_or_else(|| "Action precondition not found in cost list")?;
-        f_cost = addmax(f_cost, *cond_cost);
-    }
-    if function.is_action(){
-        Ok(f_cost + 1)
-    } else if function.is_inference(){
-        Ok(f_cost)
-    } else {
-        Err("inference_cost() called on a fact in heuristic evaluation".to_string())
-    }
-}
-
-fn inference_bindings(func: &Function, facts: &FunctionList, inferences: &FunctionList, actions: &FunctionList, mode: &mut Mode)
-                      -> Result<Vec<Function>, String>{
-    let qr = eval_inference(func, func, facts, inferences, actions, mode)?;
-    let bindings: Vec<Function> = vec![]; // bind_qr(func, qr);
-    Ok(bindings)
-}
 
 /// Compute the h_add or h_max cost of a goal, given a current fact base
 fn h_generic(
     addmax: fn(usize, usize) -> usize,
-    goal: Function,
-    mut fbase: FactBase,
+    goal: &Function,
+    fbase: &FactBase,
     mode: &mut Mode,
 ) -> Result<usize, String> {
 
-    fbase.negation_normalize()?;
-    fbase.relax();
-    let mut facts = fbase.facts;
-    let inferences = fbase.inferences;
-    let actions = fbase.actions;
+    let mut facts = fbase.facts.clone();
+    let inferences = &fbase.inferences;
+    let actions = &fbase.actions;
 
-    let mut fact_costs = FactCostSet::new(); //::from(facts.list.iter().map(|x| (x, 0)).collect());
+    let mut fact_costs:FactCostSet = facts.list.iter().map(|x| (x.term.clone(), 0)).collect();
     let mut action_costs = ActionCostSet::new();
 
     loop {
@@ -127,7 +85,7 @@ fn h_generic(
         }
     }
 
-    match query(&goal, &facts, &inferences, &FunctionList::new(), mode){
+    let cost = match query(&goal, &facts, &inferences, &FunctionList::new(), mode){
         Ok(_) => {
             if goal.is_fact(){
                 let cost_check = fact_costs.get(&goal.term);
@@ -143,6 +101,53 @@ fn h_generic(
         Err(_) => {
             Ok(usize::MAX)
         }
-    }
+    };
 
+    if mode.verbose{
+        match cost {
+            Ok(c) => {println!("Heuristic cost = {}", c);}
+            Err(ref e) => {println!("Failed to get heuristic cost: {}", e);}
+        }
+    }
+    cost
+}
+// fn bind_qr_to_function(function, qr){
+//     bindings = vec![];
+//     for valtuple in qr {
+//         get_offset ... bind_goal_values_from(valtuple, function);
+//         let relevant_facts = vec![];
+//         for condition in function {
+//             apply offsets ... bind_goal_values_to(function, condition);
+//             relevant_facts.push();
+//         }
+//         bindings.push(relevant_facts);
+//     }
+//     bindings
+// }
+
+type FactCostSet = HashMap<Term, usize>;
+type ActionCostSet = HashMap<Function, usize>;
+
+/// Compute the cost of a bound function (action/inference) by inspecting the cost of its pre-conditions
+fn inference_cost(function: &Function, fact_costs: &FactCostSet, addmax: fn(usize, usize) -> usize) -> Result<usize, String> {
+    let mut f_cost = 0;
+    for cond in function.conditions.iter() {
+        let cond_cost = fact_costs.get(&cond.term)
+            .ok_or_else(|| "Action precondition not found in cost list")?;
+        f_cost = addmax(f_cost, *cond_cost);
+    }
+    if function.is_action(){
+        Ok(f_cost + 1)
+    } else if function.is_inference(){
+        Ok(f_cost)
+    } else {
+        Err("inference_cost() called on a fact in heuristic evaluation".to_string())
+    }
+}
+
+fn inference_bindings(func: &Function, facts: &FunctionList, inferences: &FunctionList, actions: &FunctionList, mode: &mut Mode)
+                      -> Result<Vec<Function>, String>{
+    let qr = eval_inference(func, func, facts, inferences, actions, mode)?;
+    let bindings: Vec<Function> = vec![]; // bind_qr(func, qr);
+    Ok(bindings)
 }

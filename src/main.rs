@@ -22,6 +22,7 @@
 //      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
 //      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
 //      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
+//      -- negative normalize before IW so that we don't have to do the quirks with negative facts
 // todo select whether the goal query should be tested on node creation or selection.
 // todo test with gripper problem in iCloud/slowver/image
 // todo prevent literals in facts and assertions ?
@@ -53,7 +54,7 @@ mod query;
 mod solve;
 mod symbol;
 mod novelty;
-// mod heuristics;
+mod heuristics;
 
 const NAME: &str = "Zoelver";
 const VERSION: Option<&str> = option_env!("CARGO_PKG_VERSION");
@@ -63,15 +64,24 @@ const MAX_QUERY_LEVEL: u32 = 10;
 const MAX_SOLVE_ITERATIONS: u32 = 500_000;
 
 #[derive(Copy, Clone)]
+enum HeuristicType{
+    HAdd,
+    HMax
+}
+
+#[derive(Copy, Clone)]
 enum SolveStrategy {
     BFS,
     IW,
+    H(HeuristicType),
 }
 impl fmt::Display for SolveStrategy {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             SolveStrategy::BFS => { write!(f, "bfs") }
             SolveStrategy::IW => { write!(f, "iw") }
+            SolveStrategy::H(HeuristicType::HAdd) => write!(f, "hadd"),
+            SolveStrategy::H(HeuristicType::HMax) => write!(f, "hmax")
         }
     }
 }
