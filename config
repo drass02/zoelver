@@ -15,7 +15,7 @@ lockcolor(from, to, color): lockcolor(to, from, color)
 can_move(from, to): heroat(from), corridor(from, to), !locked(from, to)
 
 # Allowed Actions
-unlock(from, to): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
+unlock(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
 pickup(room, key): heroat(room), keyat(key, room), armfree() > !keyat(key, room), !armfree(), holding(key)
 move(from, to): can_move(from, to), !risky(from, to) > !heroat(from), heroat(to)
 %riskymove(from, to): can_move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)

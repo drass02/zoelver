@@ -146,8 +146,7 @@ fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
     let items: Vec<&str> = arg_string.split(',').collect();
     let mut arg_list: Vec<Argument> = vec![];
     if items.len() == 0 {
-        // return Err(format!("Expecting arguments in \"{}\"", arg_string));
-        return Ok(arg_list);
+        return Err(format!("Expecting arguments in \"{}\"", arg_string));
     }
 
     // check if argument is_literal and create Argument accordingly ...
@@ -167,8 +166,10 @@ fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
                 return Err(format!("Argument name must be alphanumeric or \'_\' in \"{}\"", arg_string));
             }
         }
-        let arg = a.into();
-        arg_list.push(Argument::new(arg, is_literal))
+        if a != "" {
+            let arg = a.into();
+            arg_list.push(Argument::new(arg, is_literal))
+        }
     }
     Ok(arg_list)
 }

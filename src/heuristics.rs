@@ -77,7 +77,7 @@ fn h_generic(
     let inferences = fbase.inferences;
     let actions = fbase.actions;
 
-    let mut fact_costs = FactCostSet::new(); //::from(facts.list.iter().map(|x| (x, 0)).collect());
+    let mut fact_costs = FactCostSet::from(facts.list.iter().map(|x| (x, 0)).collect());
     let mut action_costs = ActionCostSet::new();
 
     loop {

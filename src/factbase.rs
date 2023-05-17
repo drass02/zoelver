@@ -6,6 +6,7 @@ use std::fmt::{Formatter};
 use itertools::{Itertools};
 use crate::symbol::Symbol;
 
+
 /// Argument
 #[derive(PartialEq, Eq, Debug, Clone, Copy, Hash, Ord, PartialOrd)]
 pub struct Argument {
@@ -105,13 +106,6 @@ pub struct Function {
     pub(crate) conditions: Vec<Condition>,
     pub(crate) assertions: Vec<Assertion>
 }
-
-// impl PartialEq for Function {
-//     #[inline]
-//     fn eq(&self, other: &Self) -> bool {
-//         self.term.name == other.term.name && self.term.arguments == other.term.arguments
-//     }
-// }
 impl Function {
     #[inline]
     pub(crate) fn new(term:Term) -> Function {
@@ -140,7 +134,6 @@ impl Function {
 
     /// normalize: pre-processing on the function to improve query performance.
     pub fn normalize(&mut self) -> Result<(), String> {
-
         // for inferences with multiple conditions:
         //   (1) sort inference conditions so negations are together and last, and
         //   (2) generate argument maps.
@@ -148,9 +141,7 @@ impl Function {
             self.conditions.sort_by_key(|k| k.is_negation());
             // self.conditions.reverse();
             self.make_multi_maps()?;
-
         }
-
         // for single-condition inferences: build 'from' and 'to' argument maps for each conditions
         else if self.is_inference() {
             for ix in 0..self.conditions.len() {
@@ -158,7 +149,6 @@ impl Function {
                 self.conditions[ix].to_arg_map   = self.make_to_map(&self.conditions[ix].term.arguments);
             }
         }
-
         // for actions only, generate 'to argument' maps for each assertion
         if self.is_action() {
             for ix in 0..self.assertions.len() {
@@ -169,6 +159,7 @@ impl Function {
     }
 
 
+
     /// make_to_map: map function arguments to condition arguments and assertion arguments.
     fn make_to_map(&self, to_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
         let mut arg_map: Vec<Option<usize>> = vec![];
@@ -177,6 +168,7 @@ impl Function {
         }
         arg_map
     }
+
 
     /// make_from_map: map condition argument values back to function arguments.
     fn make_from_map(&self, from_arguments: &Vec<Argument>) -> Vec<Option<usize>> {
@@ -200,11 +192,9 @@ impl Function {
         if !self.is_multi_inference() {
             return Err(format!("Merge map requested for single condition inference {}. Invalid.", self.term));
         }
-
         // work from right to left, processing the current arguments. next_args accumulates arguments for next pass.
         let mut current_arguments = self.conditions[0].term.arguments.clone();
         let mut next_arguments = self.conditions[0].term.arguments.clone();
-
         // generate merge_map
         for cx in 1..self.conditions.len() {
             let current_condition = &self.conditions[cx];
@@ -218,16 +208,13 @@ impl Function {
                     }
                 }
             }
-
             // Make the other maps: to_map based on the original arguments, and from_map based on merged ones.
             self.conditions[cx].to_arg_map   = self.make_to_map(&self.conditions[cx].term.arguments);
             self.conditions[cx].from_arg_map = self.make_from_map(&current_arguments);
-
             // Store the merge map into the condition and set up current_arguments for nect pass.
             self.conditions[cx].merge_map = merge_map;
             current_arguments = next_arguments.clone();
         }
-
         // make from and to maps for the final condition
         self.conditions[0].to_arg_map   = self.make_to_map(&self.conditions[0].term.arguments);
         self.conditions[0].from_arg_map = self.make_from_map(&current_arguments);
@@ -261,6 +248,7 @@ impl fmt::Display for Function {
     }
 }
 
+
 /// FunctionList
 #[derive(Clone)]
 pub struct FunctionList {
@@ -274,7 +262,6 @@ impl FunctionList {
         self.list.push(function);
     }
 }
-
 impl fmt::Display for FunctionList {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         for function in &self.list {
@@ -314,6 +301,7 @@ impl FactBase {
     pub (crate) fn negation_normalize(&mut self) -> Result <(), String> {
         let mut fact_todo: Vec<Term> = vec![]; // collects the facts that must be added later.
         let mut self_inferences = vec![]; // records self-refferring inferences.
+        // closure to invert a condition and add to the fact to do list.
         let mut invert = |condition: &mut Condition| {
             if condition.is_negation() {
                 fact_todo.push(condition.term.clone());
@@ -323,7 +311,7 @@ impl FactBase {
         };
         // process inferences
         for inference in &mut self.inferences.list {
-            // add inversion for all self-referencing inferences ... could be overkill but so be it.
+            // add inversions for all self-referencing inferences ... could be overkill but so be it.
             if inference.conditions.len() == 1 && inference.term.name == inference.conditions[0].term.name {
                 let mut new_inference = inference.clone();
                 let name = ("^".to_owned() + &inference.term.name.to_string()).into();
@@ -340,11 +328,14 @@ impl FactBase {
             }
         }
         self.inferences.list.append(&mut self_inferences.clone());
+
         // process actions
         for action in self.actions.list.iter_mut() {
+            // invert the action's conditions as needed
             for condition in action.conditions.iter_mut() {
                 invert(condition);
             }
+            // invert assertions as well ...
             let mut new_assertions: Vec<Assertion> = vec![];
             for assertion in &action.assertions {
                 let name: Symbol = ("^".to_owned() + &assertion.term.name.to_string()).into();
@@ -353,6 +344,7 @@ impl FactBase {
                     new_assert = Assertion::new(Term::new(name, false, assertion.term.arguments.clone()));
                 } else {
                     new_assert = Assertion::new(Term::new(name, true, assertion.term.arguments.clone()));
+                    // for assertions that refer to self-referencing inferenes ... add in the referred condition as well.
                     if let Some(ix) = self_inferences.iter()
                         .position(|inference| inference.term.name == new_assert.term.name) {
                         new_assertions.push(new_assert.clone());
@@ -364,23 +356,25 @@ impl FactBase {
             action.assertions.append(&mut new_assertions);
             action.normalize()?;
         }
-        // add inverted facts for any inverted conditions we added.
+
+        // add inverted facts in the fact_todo list ...
         fact_todo.sort();
         fact_todo.dedup();
         for term in fact_todo {
-            // get all existing facts for this term
+            // get all existing facts for this term that are in the factbase
             let existing_facts: HashSet<Vec<Argument>> = {
                 let mut set :HashSet<Vec<Argument>> = Default::default();
-                for f in &self.facts.list { if f.term.name == term.name { set.insert(f.term.arguments.clone()); } }
-                set };
-            // get domains for each argument
+                for f in &self.facts.list {
+                    if f.term.name == term.name { set.insert(f.term.arguments.clone()); }
+                } set };
+            // get domains for each argument in the term
             let domains: Vec<Vec<Argument>> = term.arguments.iter()
                 .map(|x| self.get_domain(x)
                 .ok_or(format!("Unable to find entity definition for variable \"{}\"", x)))
                 .collect::<Result<Vec<_>, String>>()?;
-            // generate all possible variants of argments
+            // generate all possible variants of arguments
             for args in domains.into_iter().multi_cartesian_product() {
-                // add facts for each variant provided it's not already in the factbase
+                // add an inverted fact for each variant provided it's not already in the factbase
                 if let None = existing_facts.get(&args) {
                     let name = ("^".to_owned() + &term.name.to_string()).into();
                     let f = Function::new(Term::new(name, false, args));
@@ -390,15 +384,35 @@ impl FactBase {
         }
         Ok(())
     }
-
-
-
     /// relax: return a relaxed version of the factbase.
     // relaxed fact base removes all deasserts,
-    // and guarantees heads of actions contain all variables that appear in preconditions
+    // and guarantees heads of inferences and actions contain all variables that appear in conditions
     pub (crate) fn relax(&mut self) -> Result <(), String> {
-        // remove all de-asserts
-        for action in &mut self.actions.list{
+        fn validate_condition(term: &Term, list: &Vec<Condition>) -> Result <(), String> {
+            for item in list {
+                for (ax, arg) in item.to_arg_map.iter().enumerate() {
+                    if let None = arg {
+                        return Err(format!("Action \"{}\" is must contain all arguments in scope. Missing \"{}\".",
+                                term, item.term.arguments[ax]));
+                    }
+                }
+            }
+            Ok(())
+        }
+        fn validate_assertion(term: &Term, list: &Vec<Assertion>) -> Result <(), String> {
+            for item in list {
+                for (ax, arg) in item.to_arg_map.iter().enumerate() {
+                    if let None = arg {
+                        return Err(format!("Action \"{}\" is must contain all arguments in scope. Missing \"{}\".",
+                                term, item.term.arguments[ax]));
+                    }
+                }
+            }
+            Ok(())
+        }
+        // process actions
+        for action in &mut self.actions.list {
+            // remove all de-asserts
             let mut new_asserts: Vec<Assertion> = vec![];
             for assertion in &action.assertions {
                 if !assertion.is_negation() {
@@ -407,21 +421,13 @@ impl FactBase {
             }
             action.assertions = new_asserts;
             action.normalize()?;
+            // Check that actions and inferences include all scoped variables
+            validate_condition(&action.term, &action.conditions)?;
+            validate_assertion(&action.term, &action.assertions)?;
         }
-        // add missing variables to actions and inferences
-        for action in &mut self.actions.list {
-            let mut new_args: Vec<Argument> = vec![];
-            for condition in &action.conditions {
-                for (ax, arg) in condition.to_arg_map.iter().enumerate() {
-                    if let None = arg {
-                        new_args.push(condition.term.arguments[ax]);
-                    }
-                }
-            }
-            new_args.sort();
-            new_args.dedup();
-            action.term.arguments.append(&mut new_args);
-            action.normalize()?;
+        // process inferences
+        for inference in &self.inferences.list {
+            validate_condition(&inference.term, &inference.conditions)?;
         }
     Ok(())
     }

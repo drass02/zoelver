@@ -166,7 +166,7 @@ pub(crate) fn eval_inference(goal: &Function,
     };
 
     for (cx, condition) in &mut function.conditions.iter().enumerate() {
-        let new_goal:Function = bind_goal_values_to(goal, condition);
+        let new_goal:Function = bind_values_to_condition(goal, condition);
         let condition_return = if goal.term.name == condition.term.name { // use facts only for self-references
              _query(&new_goal, facts, inferences, actions, &mut mode_facts_only)?
         } else {
@@ -186,8 +186,9 @@ pub(crate) fn eval_inference(goal: &Function,
         }
     }
 
-    inference_return.values = bind_goal_values_from(goal, &function.conditions[0], &inference_return);
+    inference_return.values = bind_values_from(goal, &function.conditions[0], &inference_return);
     mode.stats_inferences_processed += 1;
+
     Ok(inference_return)
 }
 /// MergeOp
@@ -259,9 +260,9 @@ fn eval_fact(goal: &Function, function: &Function) -> QueryResult {
 
 
 #[inline]
-/// bind_goal_values_to: bind values from <goal> to <condition> according to <to_arg_map>.
+/// bind_values_to_condition: bind values from <goal> to <condition> according to <to_arg_map>.
 /// Returns new function with goal values in place.
-fn bind_goal_values_to(goal: &Function, condition: &Condition) -> Function {
+fn bind_values_to_condition(goal: &Function, condition: &Condition) -> Function {
     let mut new_args: Vec<Argument> = Vec::with_capacity(goal.term.arguments.len());
     for ax in 0..condition.term.arguments.len() {
         new_args.push(if let Some(x) = condition.to_arg_map[ax] {
@@ -274,10 +275,45 @@ fn bind_goal_values_to(goal: &Function, condition: &Condition) -> Function {
 }
 
 
-/// bind_goal_values_from: bind values from a condition <query_return> back to <goal>.
+/// bind_values_to_function: bind values from a <query_return> to all terms of said function
+/// returns a vector of functions with all values instantiated.
+#[inline]
+fn bind_values_to_function(function: &Function, qr: &QueryReturn) -> Result<Function, String> {
+    let mut func = function.clone();
+    if qr.values.len() > 0 && qr.values[0].len() != function.term.arguments.len() {
+        return Err(format!("Number of arguments in function prototype \"{}\" do not match passed values: ... {}", function.term, qr));
+    }
+    for valtuple in &qr.values {
+        for (vx, val) in valtuple.iter().enumerate() {
+            let arg = Argument::new(val.clone(), false);
+            func.term.arguments[vx] =  arg;
+            for condition in &mut func.conditions {
+                for (cx, ax) in condition.to_arg_map.iter().enumerate() {
+                    if let Some(x) = ax {
+                        if *x == vx {
+                            condition.term.arguments[cx] = arg;
+                        }
+                    }
+                }
+            }
+            for assertion in &mut func.assertions {
+                for (cx, ax) in assertion.to_arg_map.iter().enumerate() {
+                    if let Some(x) = ax {
+                        if *x == vx {
+                            assertion.term.arguments[cx] = arg;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(func)
+}
+
+/// bind_values_from: bind values from a condition <query_return> back to <goal>.
 /// Returns a new Vec<ValTuple> w/ values bound. if goal has literals, only tuples with matching values are returned.
 #[inline]
-fn bind_goal_values_from(goal:&Function, condition: &Condition, query_return: &QueryReturn) -> Vec<ValTuple> {
+fn bind_values_from(goal:&Function, condition: &Condition, query_return: &QueryReturn) -> Vec<ValTuple> {
     let mut keep_it: bool;
     let mut new_query_values: Vec<ValTuple> = Vec::with_capacity(query_return.values.len());
     // for all tuples in the QueryReturn

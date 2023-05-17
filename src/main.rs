@@ -1,41 +1,4 @@
 // Zoelver main
-// added: negnorm command to negative_normalize factbase for debugging.
-// added: relax command for debugging.
-// fixed: altered functions in negation_normalize() and relax() are now function.normalized().
-// fixed: negation_normalize() now does not add negated fact variants for facts that are in the factbase.
-// fixed: stopped using PartialEq in .retain() closure in apply_asserts()
-// fixed: reinstated filter on deduping only when necessary.
-/// todo
-//      % create a 'results' dictionary with results for all conditions except 'facts_only' results.
-//      % when evaluating, we first look to see if there are values for any flagged conditions, and if so, we use them rather than evaluating.
-//      % if we assert a fact with the same header as a condition, we have to trash the values in the results hash table.
-//      % we copy this has table from node to node.
-// todo Potential Optimizations:
-//      -- eliminate/reduce clone of func.term onto 'changes' in apply_assets.
-//      -- merge_results() = 10% try hash join
-//      -- find() - 10%. Try hash tables for factbase lookup --> tradeoff makes adding facts more expensive which will slow down solve.
-//      -- remove clones in IW
-//      -- decorator tag to replace inference with facts at load time. --> @ in the inference name
-//      -- recompute inferences and actions for new facts only ...
-//      -- multi-threading solve strategies
-//      -- reversing inferences [ie. cor(from, to) = cor(to, from)] generate the same list of facts twice. optimize!
-//      -- solve mode never passes literals to conditions so there is no need for bind_goal_values_to. remove it in solve_mode.
-//      -- no use of literals in solve so no need to filter results in bind_goal_values_from.
-//      -- we dont' use literals in solve mode so we can dispense with the comparisons when evaluating facts and inferences.
-// todo select whether the goal query should be tested on node creation or selection.
-// todo test with gripper problem in iCloud/slowver/image
-// todo prevent literals in facts and assertions ?
-// Demoted items:
-//      -- eliminate/reduce clone of fact_list in apply_asserts. --> experiment with fixed length arg_array. No lock.
-//      -- Early exit from inference if there are no affirmative values for negated conditions
-//              Doesn't happen very often, and no affirmative values means remaining joins will be very fast.
-//      -- Early exit from inferences if affirmative condition with arguments required for the function is false
-//              Not likely to generate significant savings. We still need all the results values for assertions.
-//      -- hash joins: trade off it not clear since average join size is very small
-
-//      -- make a master list of functions and refer to them by index only. Therefore we'll have much smaller data structures.
-//              not worth it just for memory savings
-
 
 use std::{env, fmt, fs, io, process};
 use std::io::Write;
@@ -340,11 +303,7 @@ fn query_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> QueryR
     mode.reset_stats();
     mode.query_actions = true;
     let qr = query(&goal, &factbase.facts, &factbase.inferences, &factbase.actions, mode)?;
-    if mode.verbose {
-        print!("{} = {}", goal, qr);
-    } else {
-        println!("{} = {}", goal, qr.status)
-    }
+    print!("{} = {}", goal, qr);
     Ok(qr)
 }
 
@@ -415,7 +374,7 @@ fn stats_cmd(_user_cmd: &str, mode: &mut Mode) {
 }
 
 
-/// stats_cmd: display run stats.
+/// stats_cmd: set the solve strategy
 fn strat_cmd(user_cmd: &str, mode: &mut Mode) {
     let input = user_cmd.trim();
     if input == "iw" {
