@@ -6,22 +6,22 @@ use std::cmp;
 use std::collections::{HashMap};
 use std::ops::Add;
 
-pub(crate) fn h_add(
-    goal: &Function,
-    fbase: &FactBase,
-    mode: &mut Mode,
-) -> Result<usize, String> {
-    h_generic(usize::add, goal, fbase, mode)
-}
 
-pub(crate) fn h_max(
-    goal: &Function,
-    fbase: &FactBase,
-    mode: &mut Mode,
-) -> Result<usize, String> {
-    h_generic(cmp::max, goal, fbase, mode)
+#[derive(Copy, Clone)]
+pub(crate) enum HeuristicType{
+    HAdd,
+    HMax
 }
-
+impl HeuristicType {
+    /// compute the heuristic cost for a goal, using relaxed fact base fbase
+    pub(crate) fn get_cost(&self, goal: &Function, fbase: &FactBase, mode: &mut Mode)
+    -> Result<usize, String>{
+        match self {
+            Self::HAdd => h_generic(usize::add, goal, fbase, mode),
+            Self::HMax => h_generic(cmp::max, goal, fbase, mode)
+        }
+    }
+}
 
 /// Compute the h_add or h_max cost of a goal, given a current fact base
 fn h_generic(

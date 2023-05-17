@@ -6,6 +6,7 @@ use std::fmt::{Formatter, Write as FmtWrite};
 use std::time::{Duration};
 use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, Xform, QR, Assert};
+use crate::heuristics::HeuristicType;
 use crate::parse::{parse_string_to_factbase, parse_function};
 use crate::query::{query, QueryResult, QueryReturn};
 use crate::solve::{solve};
@@ -24,12 +25,6 @@ const GREETING: &str = "An endearingly slow solver seeking to improve.";
 const PROMPT: &str = ">";
 const MAX_QUERY_LEVEL: u32 = 10;
 const MAX_SOLVE_ITERATIONS: u32 = 500_000;
-
-#[derive(Copy, Clone)]
-enum HeuristicType{
-    HAdd,
-    HMax
-}
 
 #[derive(Copy, Clone)]
 enum SolveStrategy {

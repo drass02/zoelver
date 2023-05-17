@@ -5,7 +5,6 @@ use std::{fmt, time};
 use std::fmt::Formatter;
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
 use crate::{HeuristicType, Mode, novelty};
-use crate::heuristics::{h_add, h_max};
 use crate::query::{query, eval_inference, QueryReturn, ValTuple};
 use crate::SolveStrategy::{IW, BFS, H};
 use crate::HeuristicType::{HAdd, HMax};
@@ -155,19 +154,22 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
     let mut used_nodes: Vec<SolveNode> = Vec::with_capacity(mode.capacity_used_nodes);
     mode.solve_iterations = 0;
 
-
-    let mut relaxed = factbase.clone();
-    relaxed.negation_normalize()?;
-    relaxed.relax()?;
-    let get_cost: fn(&Function, &FactBase, &mut Mode)->Result<usize, String> = match addmax{
-        HAdd => h_add,
-        HMax => h_max
+    let normalized = {
+        let mut new = factbase.clone();
+        new.negation_normalize()?;
+        new
     };
-    let cost = get_cost(&goal, &relaxed, mode)?;
-    let mut node = SolveNode::new(0, 0, cost, (Term::blank(), vec![]), factbase.facts.clone(), vec![]);
-    node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
+    let mut relaxed = {
+        let mut new = normalized.clone();
+        new.relax()?;
+        new
+    };
 
-    let mut qr = query(goal, &factbase.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
+    let cost = addmax.get_cost(&goal, &relaxed, mode)?;
+    let mut node = SolveNode::new(0, 0, cost, (Term::blank(), vec![]), normalized.facts.clone(), vec![]);
+    node.eval(&normalized.inferences, &normalized.actions, &mut eval_mode)?;
+
+    let mut qr = query(goal, &normalized.facts, &normalized.inferences, &normalized.actions, &mut query_mode)?;
     while !qr.status {
         // try next action from node
         if let Some(mut new_node) = node.poke(mode)? {
@@ -196,13 +198,16 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
                 // print!("{}", node.facts);
             }
             // check if selected node satisfies goal
-            qr = query(goal, &node.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
+            qr = query(goal, &node.facts, &normalized.inferences, &normalized.actions, &mut query_mode)?;
             if qr.status { break }
             // expand the selected node
-            node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
-            relaxed.facts = node.facts;
-            node.facts = FunctionList::new(); // todo: make this less hacky (ideally by not storing the entire node in used list)
-            node.cost = get_cost(&goal, &relaxed, mode)?;
+            node.eval(&normalized.inferences, &normalized.actions, &mut eval_mode)?;
+            node.cost = {
+                relaxed.facts = node.facts;
+                let cost = addmax.get_cost(&goal, &relaxed, mode)?;
+                node.facts = relaxed.facts;
+                cost
+            };
             mode.stats_nodes_expanded += 1;
         }
         mode.solve_iterations += 1;
