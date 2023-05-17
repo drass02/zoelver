@@ -4,7 +4,9 @@ use crate::query::{eval_inference, query, bind_values_to_function};
 use crate::Mode;
 use std::cmp;
 use std::collections::{HashMap};
+use std::fmt::{Display, Formatter};
 use std::ops::Add;
+use std::str::FromStr;
 
 
 #[derive(Copy, Clone)]

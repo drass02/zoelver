@@ -3,6 +3,7 @@
 use std::{env, fmt, fs, io, process};
 use std::io::Write;
 use std::fmt::{Formatter, Write as FmtWrite};
+use std::str::FromStr;
 use std::time::{Duration};
 use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, Xform, QR, Assert};
@@ -39,6 +40,19 @@ impl fmt::Display for SolveStrategy {
             SolveStrategy::IW => { write!(f, "iw") }
             SolveStrategy::H(HeuristicType::HAdd) => write!(f, "hadd"),
             SolveStrategy::H(HeuristicType::HMax) => write!(f, "hmax")
+        }
+    }
+}
+impl FromStr for SolveStrategy {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            x if x.ends_with("add") => Ok(Self::H(HeuristicType::HAdd)),
+            x if x.ends_with("max") => Ok(Self::H(HeuristicType::HMax)),
+            "iw" => Ok(Self::IW),
+            "bfs" => Ok(Self::BFS),
+            _ => Err(format!("Could not extract HeuristicType enum from &str: {}", s))
         }
     }
 }
@@ -381,12 +395,8 @@ fn stats_cmd(_user_cmd: &str, mode: &mut Mode) {
 /// strat_cmd: set the solve strategy
 fn strat_cmd(user_cmd: &str, mode: &mut Mode) {
     let input = user_cmd.trim();
-    if input == "iw" {
-        mode.solve_strategy = SolveStrategy::IW;
-    } else if input == "bfs" {
-        mode.solve_strategy = SolveStrategy::BFS;
-    } else if input == "" {
-        //
+    if let Ok(strat) = SolveStrategy::from_str(input){
+        mode.solve_strategy = strat
     } else {
         println!("Invalid strategy.")
     }
