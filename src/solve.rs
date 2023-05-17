@@ -4,9 +4,11 @@ use std::collections::VecDeque;
 use std::{fmt, time};
 use std::fmt::Formatter;
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
-use crate::{Mode, novelty};
+use crate::{HeuristicType, Mode, novelty};
+use crate::heuristics::{h_add, h_max};
 use crate::query::{query, eval_inference, QueryReturn, ValTuple};
-use crate::SolveStrategy::{IW, BFS};
+use crate::SolveStrategy::{IW, BFS, H};
+use crate::HeuristicType::{HAdd, HMax};
 
 #[derive(Clone, Debug)]
 struct Action {
@@ -23,7 +25,7 @@ impl Action {
 struct SolveNode {
     id: usize,
     parent: usize,
-    cost: u32,
+    cost: usize,
     history: (Term, ValTuple),
     facts: FunctionList,
     changes: Vec<Term>,
@@ -37,7 +39,7 @@ impl fmt::Display for SolveNode {
     }
 }
 impl SolveNode {
-    fn new(id: usize, parent: usize, cost: u32, history: (Term, ValTuple), facts: FunctionList, changes: Vec<Term>) -> Self {
+    fn new(id: usize, parent: usize, cost: usize, history: (Term, ValTuple), facts: FunctionList, changes: Vec<Term>) -> Self {
         Self { id, parent, cost, history, facts, changes, valid_actions: vec![] }
     }
     fn is_empty(&self) -> bool {
@@ -134,17 +136,91 @@ pub(crate) struct SolveReturn {
 
 /// solve: solve for <goal> using factbase
 pub(crate) fn solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
-    let r:SolveResult;
     let start_time = time::Instant::now();
-    match mode.solve_strategy {
-        BFS => { r = bfs_solve(goal, factbase, mode) }
-        IW => { r = iw_solve(goal, factbase, mode) }
-    }
+    let r:SolveResult = match mode.solve_strategy {
+        BFS => bfs_solve(goal, factbase, mode),
+        IW => iw_solve(goal, factbase, mode),
+        H(f) => h_solve(goal, factbase, mode, f),
+    };
     mode.stats_solve_time = start_time.elapsed();
     r
 }
 
+/// solve by lazy best-first search with hmax or hadd
+/// goal is checked on node selection
+fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: HeuristicType) -> SolveResult {
+    let mut query_mode = Mode { verbose: false, query_actions: false, ..*mode };
+    let mut eval_mode = Mode { verbose: false, query_actions: true, ..*mode };
+    let mut new_nodes: VecDeque<SolveNode> = VecDeque::with_capacity(mode.capacity_new_nodes);
+    let mut used_nodes: Vec<SolveNode> = Vec::with_capacity(mode.capacity_used_nodes);
+    mode.solve_iterations = 0;
+
+
+    let mut relaxed = factbase.clone();
+    relaxed.negation_normalize()?;
+    relaxed.relax()?;
+    let get_cost: fn(&Function, &FactBase, &mut Mode)->Result<usize, String> = match addmax{
+        HAdd => h_add,
+        HMax => h_max
+    };
+    let cost = get_cost(&goal, &relaxed, mode)?;
+    let mut node = SolveNode::new(0, 0, cost, (Term::blank(), vec![]), factbase.facts.clone(), vec![]);
+    node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
+
+    let mut qr = query(goal, &factbase.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
+    while !qr.status {
+        // try next action from node
+        if let Some(mut new_node) = node.poke(mode)? {
+            new_node.id = used_nodes.len() + new_nodes.len() + 1;
+            if mode.verbose {
+                println!("Create {}", new_node);
+            }
+            new_node.cost = node.cost-1;
+            new_nodes.push_back(new_node);
+            // no new action, if no new nodes, then we're out of options.
+        } else if new_nodes.is_empty() {
+            mode.add_stats(query_mode);
+            mode.add_stats(eval_mode);
+            return Err(format!("I tried everything and nothing worked. I give up ..."));
+            // try the new node.
+        } else {
+            used_nodes.push(node);
+            let idx = new_nodes.iter()
+                .enumerate()
+                .min_by_key(|(_i, x)| x.cost)
+                .expect("New node list is empty, despite having just made sure it was not")
+                .0;
+            node = new_nodes.swap_remove_back(idx).expect("index out of bounds when selecting node to poke");
+            if mode.verbose {
+                println!("\nSelect Node[{}] (cost = {})", node.id, node.cost);
+                // print!("{}", node.facts);
+            }
+            // check if selected node satisfies goal
+            qr = query(goal, &node.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
+            if qr.status { break }
+            // expand the selected node
+            node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
+            relaxed.facts = node.facts;
+            node.facts = FunctionList::new(); // todo: make this less hacky (ideally by not storing the entire node in used list)
+            node.cost = get_cost(&goal, &relaxed, mode)?;
+            mode.stats_nodes_expanded += 1;
+        }
+        mode.solve_iterations += 1;
+        if mode.solve_iterations > mode.max_solve_iterations {
+            mode.add_stats(query_mode);
+            mode.add_stats(eval_mode);
+            return Err(format!("Max solve iterations exceeded."));
+        }
+    }
+
+    mode.add_stats(query_mode);
+    mode.add_stats(eval_mode);
+    let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
+    Ok(sr)
+}
+
 /// iterative width solve, up to width 2
+/// goal is checked on node creation
 fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
     let mut query_mode = Mode { verbose: false, query_actions: false, ..*mode };
     let mut eval_mode  = Mode { verbose: false, query_actions: true, ..*mode };
@@ -242,6 +318,7 @@ fn hist_ids(node: &SolveNode, node_list: &Vec<SolveNode>) -> Vec<usize>{
 
 
 /// breadth first search
+/// goal is checked on creation
 fn bfs_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveResult {
     let mut query_mode = Mode { verbose: false, query_actions: false, ..*mode };
     let mut eval_mode = Mode { verbose: false, query_actions: true, ..*mode };
