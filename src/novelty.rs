@@ -51,7 +51,6 @@ impl Novelty{
                 nov |= fwd_is_nov | rev_is_nov;
             }
         }
-        // println!("atoms = {}, pairs = {}, ", self.atoms_seen.len(), self.pairs_seen.len());
         nov
     }
 

@@ -7,7 +7,6 @@ use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Ter
 use crate::{HeuristicType, Mode, novelty};
 use crate::query::{query, eval_inference, QueryReturn, ValTuple};
 use crate::SolveStrategy::{IW, BFS, H};
-use crate::HeuristicType::{HAdd, HMax};
 
 #[derive(Clone, Debug)]
 struct Action {

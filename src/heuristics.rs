@@ -4,9 +4,7 @@ use crate::query::{eval_inference, query, bind_values_to_function};
 use crate::Mode;
 use std::cmp;
 use std::collections::{HashMap};
-use std::fmt::{Display, Formatter};
 use std::ops::Add;
-use std::str::FromStr;
 
 
 #[derive(Copy, Clone)]
@@ -40,50 +38,49 @@ fn h_generic(
     let mut fact_costs:FactCostSet = facts.list.iter().map(|x| (x.term.clone(), 0)).collect();
     let mut action_costs = ActionCostSet::new();
 
-    loop {
+    let mut fact_costs_changing = true; // starts each loop false, becomes true if we update a fact cost
+    let mut loop_count: usize = 0;
+    while {
+        loop_count += 1;
+        let costs_changed_last_pass = fact_costs_changing;
+        fact_costs_changing = false;
+        costs_changed_last_pass
+    } {
+        // inferences
+        for inf in inferences.list.iter(){
+            let bindings = inference_bindings(inf, &facts, &inferences, &actions, mode)?;
+            for bound_inference in bindings.list {
+                let cost = inference_cost(&bound_inference, &fact_costs, addmax)?;
+                fact_costs.insert(bound_inference.term, cost);
+            }
+        }
+
         //  action layer
         for a in actions.list.iter() {
-            if let Ok(bindings) = inference_bindings(a, &facts, &inferences, &actions, mode){
-                for bound_action in bindings.list {
-                    let cost = inference_cost(&bound_action, &fact_costs, addmax)?;
-                    action_costs.insert(bound_action, cost);
-                }
+            let bindings = inference_bindings(a, &facts, &inferences, &actions, mode)?;
+            for bound_action in bindings.list {
+                let cost = inference_cost(&bound_action, &fact_costs, addmax)?;
+                action_costs.insert(bound_action, cost);
             }
         }
 
         // fact layer
-        let mut all_costs_same = true; // break if true by end of fact layer
-
         for (bound_action, action_cost) in action_costs.iter() {
             for fact in bound_action.assertions.iter() {
-                let fact_cost_check = fact_costs.get(&fact.term);
-                match fact_cost_check {
+                match fact_costs.get(&fact.term) {
                     Some(fact_cost) => {
                         if action_cost < fact_cost {
                             fact_costs.insert(fact.term.clone(), *action_cost); // update cost
-                            all_costs_same = false;
+                            fact_costs_changing = false;
                         }
                     }
                     None => {
                         facts.list.push(Function::new(fact.term.clone()));
-                        all_costs_same = false;
+                        fact_costs.insert(fact.term.clone(), *action_cost);
+                        fact_costs_changing = false;
                     }
                 }
             }
-        }
-
-        // inferences
-        for inf in inferences.list.iter(){
-            if let Ok(bindings) = inference_bindings(inf, &facts, &inferences, &actions, mode){
-                for bound_inference in bindings.list {
-                    let cost = inference_cost(&bound_inference, &fact_costs, addmax)?;
-                    fact_costs.insert(bound_inference.term, cost);
-                }
-            }
-        }
-
-        if all_costs_same {
-            break;
         }
     }
 
@@ -106,6 +103,7 @@ fn h_generic(
     };
 
     if mode.verbose{
+        println!("Terminated Heuristic eval after {} loops", loop_count);
         match cost {
             Ok(c) => {println!("Heuristic cost = {}", c);}
             Err(ref e) => {println!("Failed to get heuristic cost: {}", e);}
@@ -122,7 +120,8 @@ fn inference_cost(function: &Function, fact_costs: &FactCostSet, addmax: fn(usiz
     let mut f_cost = 0;
     for cond in function.conditions.iter() {
         let cond_cost = fact_costs.get(&cond.term)
-            .ok_or_else(|| "Action precondition not found in cost list")?;
+            .ok_or_else(|| format!("Action precondition not found in cost list\
+                \n    Pre: {}\n   Action: {}", cond.term, function))?;
         f_cost = addmax(f_cost, *cond_cost);
     }
     if function.is_action(){
