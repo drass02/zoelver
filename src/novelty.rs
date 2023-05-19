@@ -2,11 +2,10 @@ use std::collections::HashSet;
 use itertools::Itertools;
 use crate::factbase::{FunctionList, Term};
 
-type Atom = Term;
-type Pair = (Atom, Atom);
+type Pair = (Term, Term);
 
 pub(crate) struct Novelty {
-    atoms_seen: HashSet<Atom>,
+    atoms_seen: HashSet<Term>,
     pairs_seen: HashSet<Pair>,
     n_two: bool
 }
@@ -18,7 +17,17 @@ impl Novelty{
         Self {atoms_seen, pairs_seen, n_two: false}
     }
 
-    pub(crate) fn digest(&mut self, changes: Vec<Term>, nodefacts: FunctionList) -> bool{
+    #[inline]
+    /// check if negated fact is new
+    fn negation_is_new(&self, t: &mut Term) -> bool {
+        t.is_negation = !t.is_negation;
+        let is_new = !self.atoms_seen.contains(&t);
+        t.is_negation = !t.is_negation;
+        is_new
+    }
+
+    pub(crate) fn digest(&mut self, mut changes: Vec<Term>, nodefacts: FunctionList) -> bool {
+        #[inline]
         fn nterm(t: &Term) -> Term{
             Term::new(t.name.clone(), !t.is_negation(), t.arguments.clone())
         }

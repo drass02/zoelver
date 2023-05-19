@@ -36,7 +36,7 @@ impl fmt::Display for Argument {
 #[derive(Debug, Clone, Hash, PartialEq, Eq, Ord, PartialOrd)]
 pub struct Term {
     pub(crate) name: Symbol,
-    is_negation: bool,
+    pub(crate) is_negation: bool,
     pub(crate) arguments: Vec<Argument>,
 }
 impl Term {
