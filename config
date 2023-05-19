@@ -21,7 +21,6 @@ move(from, to): can_move(from, to), !risky(from, to) > !heroat(from), heroat(to)
 %riskymove(from, to): can_move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)
 drop(room, key): holding(key), heroat(room) > keyat(key, room), armfree(), !holding(key)
 clean(room): messy(room) > !messy(room)
-%lock(from, to): heroat(from), corridor(from, to) > locked(from, to)
 
 
 # Predicates

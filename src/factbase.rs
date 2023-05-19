@@ -4,6 +4,8 @@ use std::fmt;
 use std::collections::HashSet;
 use std::fmt::{Formatter};
 use itertools::{Itertools};
+use crate::Mode;
+use crate::query::eval_inference;
 use crate::symbol::Symbol;
 
 
@@ -284,6 +286,9 @@ impl FactBase {
     pub(crate) fn new() -> FactBase {
         Self { facts:FunctionList::new(), inferences:FunctionList::new(), actions:FunctionList::new(), entities:FunctionList::new()}
     }
+
+
+
     /// get_domain: returns a vector of permissible argument values for the variable from corresponding entity definition.
     fn get_domain(&self, var: &Argument) -> Option<Vec<Argument>> {
         if let Some(ix) = self.entities.list.iter().position(|f|f.term.name == var.name) {
@@ -292,6 +297,41 @@ impl FactBase {
             None
         }
     }
+
+
+    /// expand_self_inferences: evaluate all self-inferences, add the resulting facts and remove the inferences from the factbase.
+    /// generates any missing assertions for affected facts.
+    fn expand_self_inferences(&mut self) -> Result<(), String> {
+        let mut new_inferences = FunctionList::new();
+        for inference in &self.inferences.list {
+            let mut mode = Mode::new();
+            if inference.conditions.len() == 1 && inference.term.name == inference.conditions[0].term.name {
+                let qr = eval_inference(&inference, &inference, &self.facts, &self.inferences, &self.actions, & mut mode)?;
+                if qr.status {
+                    for valtuple in qr.values {
+                        for condition in &inference.conditions {
+                            let arguments = condition.term.arguments.iter().enumerate().map(|(ax, _arg)| Argument::new(valtuple[ax], false)).collect();
+                            let fact = Function::new(Term::new(condition.term.name, false, arguments));
+                            // println!("adding fact: {}", fact);
+                            self.facts.add(fact);
+                        }
+                    }
+                }
+            } else {
+                new_inferences.add(inference.to_owned());
+            }
+        }
+        self.inferences = new_inferences;
+        Ok(())
+    }
+
+
+    /// normalize: re-state the fact base without self-references.
+    pub (crate) fn normalize(&mut self) -> Result <(), String> {
+        self.expand_self_inferences()
+    }
+
+
     /// negation_normalize: re-state factbase with positive equivalents for negated conditions
     // Restate negated conditions and generate associated inverted facts and self-referencing conditions
     // e.g., !locked() condition becomes not_locked() condition and generates all not_locked() facts.

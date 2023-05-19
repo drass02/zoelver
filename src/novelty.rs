@@ -12,7 +12,7 @@ pub(crate) struct Novelty {
 }
 
 impl Novelty{
-    pub(crate) fn new(capacity_atoms: usize, capacity_pairs: usize) -> Self{
+    pub(crate) fn new(capacity_atoms: usize, capacity_pairs: usize) -> Self {
         let atoms_seen = HashSet::with_capacity(capacity_atoms);
         let pairs_seen = HashSet::with_capacity(capacity_pairs);
         Self {atoms_seen, pairs_seen, n_two: false}
@@ -22,18 +22,16 @@ impl Novelty{
         fn nterm(t: &Term) -> Term{
             Term::new(t.name.clone(), !t.is_negation(), t.arguments.clone())
         }
+        println!("Changes: {}", changes.iter().format(", "));
         let mut nov = false;
-
-        for term in changes.clone(){
-            if !term.is_negation(){
-                // when something is made true, it used to be false.
-                // we do this to avoid computing all "not" facts on startup
-                self.atoms_seen.insert(nterm(&term));
+        if !self.n_two {
+            for term in changes.iter_mut() {
+                if self.negation_is_new( term) {
+                    self.atoms_seen.insert(nterm(&term));
+                }
+                nov |= self.atoms_seen.insert(term.clone());
             }
-            nov |= self.atoms_seen.insert(term);
-        }
-
-       if self.n_two{
+        } else {
             let pairs =
                 changes.into_iter()
                     .cartesian_product(nodefacts.list)
@@ -47,7 +45,8 @@ impl Novelty{
 
                 // determine novelty
                 let fwd_is_nov = self.pairs_seen.insert((a.clone(), b.clone()));
-                let rev_is_nov = self.pairs_seen.insert((b,a));
+                let rev_is_nov = self.pairs_seen.insert((b.clone(),a.clone()));
+
                 nov |= fwd_is_nov | rev_is_nov;
             }
         }

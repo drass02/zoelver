@@ -1,4 +1,2 @@
 # default script
-l
-$goal(x)
-e
+i testing/test_query_script.txt

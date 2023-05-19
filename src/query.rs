@@ -116,6 +116,7 @@ fn _query(goal: &Function,
     } else {
         mode.query_level -= 1;
     }
+    // println!("{} = {}", goal, query_return);
     Ok(query_return)
 }
 
