@@ -340,7 +340,7 @@ impl FactBase {
     // e.g., !locked() de-assert generates not_locked() assert
     pub (crate) fn negation_normalize(&mut self) -> Result <(), String> {
         let mut fact_todo: Vec<Term> = vec![]; // collects the facts that must be added later.
-        let mut self_inferences = vec![]; // records self-refferring inferences.
+        let mut self_inferences = vec![]; // records self-referring inferences.
         // closure to invert a condition and add to the fact to do list.
         let mut invert = |condition: &mut Condition| {
             if condition.is_negation() {
@@ -375,9 +375,16 @@ impl FactBase {
             for condition in action.conditions.iter_mut() {
                 invert(condition);
             }
+        }
+        fact_todo.sort();
+        fact_todo.dedup();
+
+        for action in self.actions.list.iter_mut(){
             // invert assertions as well ...
             let mut new_assertions: Vec<Assertion> = vec![];
-            for assertion in &action.assertions {
+            let assertions_todo = action.assertions.iter()
+                .filter(|a|fact_todo.contains(&a.term));
+            for assertion in assertions_todo {
                 let name: Symbol = ("^".to_owned() + &assertion.term.name.to_string()).into();
                 let mut new_assert: Assertion;
                 if assertion.is_negation() {
@@ -398,8 +405,6 @@ impl FactBase {
         }
 
         // add inverted facts in the fact_todo list ...
-        fact_todo.sort();
-        fact_todo.dedup();
         for term in fact_todo {
             // get all existing facts for this term that are in the factbase
             let existing_facts: HashSet<Vec<Argument>> = {
