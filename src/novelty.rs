@@ -58,6 +58,18 @@ impl Novelty{
 
                 nov |= fwd_is_nov | rev_is_nov;
             }
+            // other additions to pairs_seen ... prunes terms pairing with themselves.
+            // let self_pairs =
+            //     changes.clone().into_iter()
+            //         .cartesian_product(changes.clone())
+            //         .map(|(t, f) | (t, f));
+            // for (a, b) in self_pairs {
+            //     self.pairs_seen.insert( (a.clone(), b.clone()));
+            //     self.pairs_seen.insert( (nterm(&a), nterm(&b)));
+            //     self.pairs_seen.insert( (a.clone(), nterm(&b)));
+            //     self.pairs_seen.insert( (nterm(&a), b.clone()));
+            // }
+
         }
         nov
     }
