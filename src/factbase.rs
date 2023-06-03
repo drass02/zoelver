@@ -429,6 +429,53 @@ impl FactBase {
         }
         Ok(())
     }
+
+
+    /// generate_fluents: return a list containing all possible fluents base on Entity definitions. Assumes normalized factbase.
+    pub (crate) fn generate_fluents(&mut self) -> Result <Vec<Term>, String> {
+        let mut fact_todo: Vec<Term> = vec![]; // collects the facts that must be added later.
+        let mut inference_list: Vec<Term> = vec![]; // collects the facts that must be added later.
+        let mut fluents: Vec<Term> = vec![];
+        // process inferences
+        for inference in &mut self.inferences.list {
+            if inference.conditions.len() == 1 && inference.term.name == inference.conditions[0].term.name {
+                return Err(format!("Found self-referencing inference \"{}\" when generating fluents. \
+                Did you forget to normalize the fact base?.", inference.term))
+            } else {
+                for condition in &mut inference.conditions {
+                    fact_todo.push(condition.term.clone());
+                    inference_list.push(condition.term.clone())
+                }
+            }
+        }
+
+        // process actions
+        for action in self.actions.list.iter() {
+            for condition in action.conditions.iter() {
+                if !inference_list.contains(&condition.term) {
+                    fact_todo.push(condition.term.clone());
+                }
+            }
+        }
+        fact_todo.sort();
+        fact_todo.dedup();
+
+        for term in fact_todo {
+            // get domains for each argument in the term
+            let domains: Vec<Vec<Argument>> = term.arguments.iter()
+                .map(|x| self.get_domain(x)
+                    .ok_or(format!("Unable to find entity definition for variable \"{}\"", x)))
+                .collect::<Result<Vec<_>, String>>()?;
+            // generate all possible variants of arguments
+            for args in domains.into_iter().multi_cartesian_product() {
+                let t = Term::new(term.name, false, args);
+                fluents.push(t);
+            }
+        }
+        Ok(fluents)
+    }
+
+
     /// relax: return a relaxed version of the factbase.
     // relaxed fact base removes all deasserts,
     // and guarantees heads of inferences and actions contain all variables that appear in conditions

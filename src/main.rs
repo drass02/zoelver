@@ -90,7 +90,7 @@ impl Mode {
     fn new() -> Self {
         Self {
             verbose: false,
-            progress: 0,
+            progress: 1,
             query_facts: true,
             query_inferences: true,
             query_actions: false,
@@ -245,6 +245,7 @@ fn load_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> Result 
         Err(e) => return Err(e)
     };
     *factbase = fbase;
+    factbase.normalize()?;
     Ok(())
 }
 
@@ -307,7 +308,7 @@ fn verb_cmd(user_cmd: &str, mode: &mut Mode) {
         mode.verbose = true
     } else if input == "off" {
         mode.verbose = false;
-        mode.progress = 0;
+        mode.progress = 1;
     } else if let Ok(n) = input.parse::<usize>() {
         mode.progress = n;
         mode.verbose = false;
@@ -468,7 +469,6 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
     // Command table
     let cmd_table: Vec<Cmd> = vec![
         Cmd { name: "help",      desc: "h[elp]            ", func: Basic(no_cmd),      help: "Help", },
-        Cmd { name: "syntax",    desc: "sy[ntax]          ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
         Cmd { name: "input",     desc: "i[nput]   <file>  ", func: Input(input_cmd),   help: "Input commands from <file>", },
         Cmd { name: "load",      desc: "l[oad]    <file>  ", func: Standard(load_cmd), help: "Load fact base config from <file>", },
         Cmd { name: "normalize", desc: "no[rmalize]       ", func: Xform(norm_cmd),    help: "Normalize factbase (expend self-inferences).", },
@@ -476,6 +476,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "relax",     desc: "rel[ax]           ", func: Xform(relax_cmd),   help: "Generate \"relaxed\" version of the factbase.", },
         Cmd { name: "show",      desc: "s[how]            ", func: Display(show_cmd),  help: "Show the fact base", },
         Cmd { name: "dump",      desc: "d[ump]            ", func: Display(dump_cmd),  help: "Dump the fact base internals for debugging", },
+        Cmd { name: "syntax",    desc: "sy[ntax]          ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
         Cmd { name: "?uery",     desc: "?[uery]   <term>  ", func: Query(query_cmd),   help: "Query a <term>", },
         Cmd { name: "?",         desc: ""                  , func: Query(query_cmd),   help: "", },
         Cmd { name: "$olve",     desc: "$[olve]   <term>  ", func: Query(solve_cmd),   help: "Solve for <term>", },
