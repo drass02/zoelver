@@ -88,7 +88,7 @@ impl SolveNode {
     }
     /// node.poke: apply the next valid action to node; returns a new node holding the changed state
     fn poke(&mut self, mode: &mut Mode) -> Result<Option<SolveNode>, String> {
-        if mode.verbose || self.id % mode.progress == 0{
+        if mode.verbose && self.id % mode.progress == 0{
             print!("Poke [{}] -> ", self.id);
         }
         let mut last = self.valid_actions.len();
@@ -173,7 +173,7 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
         // try next action from node
         if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
-            if mode.verbose || new_node.id % mode.progress == 0{
+            if mode.verbose && new_node.id % mode.progress == 0{
                 println!("Create {}", new_node);
             }
             new_node.cost = node.cost-1;
@@ -192,7 +192,7 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
                 .expect("New node list is empty, despite having just made sure it was not")
                 .0;
             node = new_nodes.swap_remove_back(idx).expect("index out of bounds when selecting node to poke");
-            if mode.verbose || node.id % mode.progress == 0{
+            if mode.verbose && node.id % mode.progress == 0{
                 println!("\nSelect Node[{}] (cost = {})", node.id, node.cost);
                 // print!("{}", node.facts);
             }
@@ -243,7 +243,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
     while !qr.status {
         if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
-            if mode.verbose || new_node.id % mode.progress == 0{
+            if mode.verbose && new_node.id % mode.progress == 0{
                 println!("Create {}", new_node);
             }
             // check if created node is a solution
@@ -258,7 +258,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
                 new_nodes.push_back(new_node);
             } else {
                 mode.stats_nodes_pruned += 1;
-                if mode.verbose || new_node.id % mode.progress == 0{
+                if mode.verbose && new_node.id % mode.progress == 0{
                     println!("Prune {}", new_node)
                 }
             }
@@ -283,7 +283,7 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
         } else {
             used_nodes.push(node);
             node = new_nodes.pop_front().unwrap();
-            if mode.verbose || node.id % mode.progress == 0{
+            if mode.verbose && node.id % mode.progress == 0{
                 println!("\nSelect Node[{}]", node.id);
                 // print!("{}", node.facts);
             }
@@ -337,7 +337,7 @@ fn bfs_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> Solve
         // try next action from node
         if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
-            if mode.verbose || new_node.id % mode.progress == 0 {
+            if mode.verbose && new_node.id % mode.progress == 0 {
                 println!("Create {}", new_node);
             }
             // check if created node is a solution
@@ -357,7 +357,7 @@ fn bfs_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> Solve
         } else {
             used_nodes.push(node);
             node = new_nodes.pop_front().unwrap();
-            if mode.verbose || node.id % mode.progress == 0 {
+            if mode.verbose && node.id % mode.progress == 0 {
                 println!("\nSelect Node[{}]", node.id);
                 // print!("{}", node.facts);
             }

@@ -306,13 +306,14 @@ fn cap_cmd(user_cmd: &str, _factbase_ref: &mut FactBase, mode: &mut Mode) -> Res
 fn verb_cmd(user_cmd: &str, mode: &mut Mode) {
     let input = user_cmd.trim();
     if input == "on" {
-        mode.verbose = true
+        mode.verbose = true;
     } else if input == "off" {
         mode.verbose = false;
-        mode.progress = 1;
     } else if let Ok(n) = input.parse::<usize>() {
-        mode.progress = n;
-        mode.verbose = false;
+        if n > 0 {
+            mode.progress = n;
+        }
+        mode.verbose = true;
     } else {
         mode.verbose = !mode.verbose;
     }
@@ -486,7 +487,7 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "maximum",   desc: "m[aximum] <val>   ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
         Cmd { name: "capacity",  desc: "c[apacity]<vals>  ", func: Standard(cap_cmd),  help: "Set capacity: nodes new, nodes used, iw atoms, iw pairs", },
         Cmd { name: "stats",     desc: "st[ats]           ", func: SetMode(stats_cmd), help: "display solve statistics", },
-        Cmd { name: "verbose",   desc: "v[erbose] on/off/n", func: SetMode(verb_cmd),  help: "Toggle verbose, or set to \"on\", \"off\", or every <n>", },
+        Cmd { name: "verbose",   desc: "v[erbose] on/off/n", func: SetMode(verb_cmd),  help: "Toggle verbose, or set to \"on\", \"off\", every <n>", },
         Cmd { name: "assert",    desc: "a[ssert]  <data>  ", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
         Cmd { name: "result",    desc: "res[ult]          ", func: QR(result_cmd),     help: "Display the last query result <data>", },
         Cmd { name: "trace",     desc: "t[race]           ", func: Basic(no_cmd),      help: "Toggle tracing level", },
