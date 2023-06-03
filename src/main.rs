@@ -5,6 +5,7 @@ use std::io::Write;
 use std::fmt::{Formatter, Write as FmtWrite};
 use std::str::FromStr;
 use std::time::{Duration};
+use itertools::Itertools;
 use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, Xform, QR, Assert};
 use crate::heuristics::HeuristicType;
