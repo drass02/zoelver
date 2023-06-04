@@ -4,6 +4,9 @@
 @room(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
 @from(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
 @to(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
+%@room(a1, b1)
+%@from(a1, b1)
+%@to(a1, b1)
 @color(red, yellow, rainbow, purple)
 @key(key1, key2, key3, key4)
 

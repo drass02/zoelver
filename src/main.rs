@@ -61,6 +61,7 @@ impl FromStr for SolveStrategy {
 /// Mode: global settings
 pub struct Mode {
     verbose: bool,
+    progress: usize,
     // trace: u32,
     // log: u32
     query_facts: bool,          // include facts in query searches
@@ -89,6 +90,7 @@ impl Mode {
     fn new() -> Self {
         Self {
             verbose: false,
+            progress: 1,
             query_facts: true,
             query_inferences: true,
             query_actions: false,
@@ -166,24 +168,17 @@ fn show_cmd(factbase_ref: &FactBase) {
 
 /// opennorm_cmd: negative normalize the fact base
 fn opennorm_cmd(factbase: &mut FactBase) -> Result <(), String> {
-    factbase.negation_normalize()?;
+    factbase.refactor_negations()?;
     println!("Factbase \"Open World\" normalized.");
     Ok(())
 }
 
 
-/// norm_cmd: normalize the fact base
-fn norm_cmd(factbase: &mut FactBase) -> Result <(), String> {
-    factbase.normalize()?;
-    println!("Factbase normalized.");
-    Ok(())
-}
-
 
 /// xform_cmd: display factbase
 fn relax_cmd(factbase: &mut FactBase) -> Result <(), String> {
     factbase.relax()?;
-    println!("Factbase transformation complete.");
+    println!("Relax factbase complete.");
     Ok(())
 }
 
@@ -243,6 +238,7 @@ fn load_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> Result 
         Err(e) => return Err(e)
     };
     *factbase = fbase;
+    factbase.expand_self_inferences()?;
     Ok(())
 }
 
@@ -302,13 +298,18 @@ fn cap_cmd(user_cmd: &str, _factbase_ref: &mut FactBase, mode: &mut Mode) -> Res
 fn verb_cmd(user_cmd: &str, mode: &mut Mode) {
     let input = user_cmd.trim();
     if input == "on" {
-        mode.verbose = true
+        mode.verbose = true;
     } else if input == "off" {
-        mode.verbose = false
+        mode.verbose = false;
+    } else if let Ok(n) = input.parse::<usize>() {
+        if n > 0 {
+            mode.progress = n;
+        }
+        mode.verbose = true;
     } else {
         mode.verbose = !mode.verbose;
     }
-    println!("Verbose = {}", mode.verbose);
+    println!("Verbose = {}, progress = {}", mode.verbose, mode.progress);
 }
 
 /// exit_cmd: exit the program
@@ -405,8 +406,6 @@ fn strat_cmd(user_cmd: &str, mode: &mut Mode) {
     let input = user_cmd.trim();
     if let Ok(strat) = SolveStrategy::from_str(input){
         mode.solve_strategy = strat
-    } else {
-        println!("Invalid strategy.")
     }
     println!("Strategy = {}", mode.solve_strategy);
 }
@@ -424,16 +423,17 @@ fn syntax_cmd() {
  <arg>            -- <literal> | <variable>
  <term>           -- <string>() | <string>(<arg>, <arg>, ... )
  <condition>      -- <term>, <term>, ...
- <entity>         -- <term>
+ <entity>         -- '@'<term> (e.g. '@foo(a, b, c)' )
  <fact>           -- <term>
  <inference>      -- <term>: <condition>
- <assertion>      -- <term> | !<term>, ...
+ <assertion>      -- <term> | '!'<term>, ...
  <action>         -- <term>: <condition> > <assertion>
  <function>       -- <entity> | <fact> | <inference> | <action>
  <factbase>       -- <function>, <function>, ...
  <comment>        -- '#' | '%'
  -----------------------------------------------------
- Note: <literals> may only be used in <conditions>";
+ Note: <literals> may only be used in <conditions>,
+       !term() indicates a negation,";
 
     println!("{}", s);
 }
@@ -462,27 +462,28 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
 
     // Command table
     let cmd_table: Vec<Cmd> = vec![
-        Cmd { name: "help",      desc: "h[elp]          ", func: Basic(no_cmd),      help: "Help", },
-        Cmd { name: "load",      desc: "l[oad]    <file>", func: Standard(load_cmd), help: "Load fact base config from <file>", },
-        Cmd { name: "normalize", desc: "no[rmalize]     ", func: Xform(norm_cmd),    help: "Normalize factbase.", },
-        Cmd { name: "opennormal",desc: "op[ennormal]    ", func: Xform(opennorm_cmd),help: "Open World normalize factbase.", },
-        Cmd { name: "relax",     desc: "rel[ax]         ", func: Xform(relax_cmd),   help: "Generate \"relaxed\" version of the factbase.", },
-        Cmd { name: "show",      desc: "s[how]          ", func: Display(show_cmd),  help: "Show the fact base", },
-        Cmd { name: "dump",      desc: "d[ump]          ", func: Display(dump_cmd),  help: "Dump the fact base for debugging", },
-        Cmd { name: "input",     desc: "i[nput]   <file>", func: Input(input_cmd),   help: "Input commands from <file>", },
-        Cmd { name: "?",         desc: "?[uery]   <term>", func: Query(query_cmd),   help: "Query a <term>", },
-        Cmd { name: "$",         desc: "$[olve]   <term>", func: Query(solve_cmd),   help: "Solve for <term>", },
-        Cmd { name: "assert",    desc: "a[ssert]  <data>", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
-        Cmd { name: "result",    desc: "res[ult]        ", func: QR(result_cmd),     help: "Display the last query result <data>", },
-        Cmd { name: "stats",     desc: "st[ats]         ", func: SetMode(stats_cmd), help: "display solve statistics", },
-        Cmd { name: "trace",     desc: "t[race]         ", func: Basic(no_cmd),      help: "Toggle tracing level", },
-        Cmd { name: "maximum",   desc: "m[aximum] <val> ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
-        Cmd { name: "capacity",  desc: "c[apacity]<vals>", func: Standard(cap_cmd),  help: "Set capacity: nodes new, nodes used, iw atoms, iw pairs", },
-        Cmd { name: "strat",     desc: "s[trategy]<name>", func: SetMode(strat_cmd), help: "Set solve strategy: \"bfs\", \"iw\", \"diw\"", },
-        Cmd { name: "verbose",   desc: "v[erbose] on/off", func: SetMode(verb_cmd),  help: "Toggle verbose mode, or set \"on\" or \"off\"", },
-        Cmd { name: "syntax",    desc: "sy[ntax]        ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
-        Cmd { name: "exit",      desc: "e[xit]          ", func: Basic(exit_cmd),    help: "Exit the program", },
-        Cmd { name: "#",         desc: "#               ", func: Basic(no_cmd),      help: "Comment.", },
+        Cmd { name: "help",      desc: "h[elp]            ", func: Basic(no_cmd),      help: "Help", },
+        Cmd { name: "input",     desc: "i[nput]   <file>  ", func: Input(input_cmd),   help: "Input commands from <file>", },
+        Cmd { name: "load",      desc: "l[oad]    <file>  ", func: Standard(load_cmd), help: "Load fact base config from <file>", },
+        Cmd { name: "openworld" ,desc: "op[enworld]       ", func: Xform(opennorm_cmd),help: "Open World normalize factbase.", },
+        Cmd { name: "relax",     desc: "rel[ax]           ", func: Xform(relax_cmd),   help: "Generate \"relaxed\" version of the factbase.", },
+        Cmd { name: "show",      desc: "s[how]            ", func: Display(show_cmd),  help: "Show the fact base", },
+        Cmd { name: "dump",      desc: "d[ump]            ", func: Display(dump_cmd),  help: "Dump the fact base internals for debugging", },
+        Cmd { name: "syntax",    desc: "sy[ntax]          ", func: Basic(syntax_cmd),  help: "Display config file syntax", },
+        Cmd { name: "?uery",     desc: "?[uery]   <term>  ", func: Query(query_cmd),   help: "Query a <term>", },
+        Cmd { name: "?",         desc: ""                  , func: Query(query_cmd),   help: "", },
+        Cmd { name: "$olve",     desc: "$[olve]   <term>  ", func: Query(solve_cmd),   help: "Solve for <term>", },
+        Cmd { name: "$",         desc: ""                  , func: Query(solve_cmd),   help: "", },
+        Cmd { name: "strat",     desc: "str[ategy]<name>  ", func: SetMode(strat_cmd), help: "Set solve strategy: \"bfs\", \"iw\", \"add\", \"max\"", },
+        Cmd { name: "maximum",   desc: "m[aximum] <val>   ", func: Standard(max_cmd),  help: "Set max number of solve iterations", },
+        Cmd { name: "capacity",  desc: "c[apacity]<vals>  ", func: Standard(cap_cmd),  help: "Set capacity: nodes new, nodes used, iw atoms, iw pairs", },
+        Cmd { name: "stats",     desc: "st[ats]           ", func: SetMode(stats_cmd), help: "display solve statistics", },
+        Cmd { name: "verbose",   desc: "v[erbose] on/off/n", func: SetMode(verb_cmd),  help: "Toggle verbose, or set to \"on\", \"off\", every <n>", },
+        Cmd { name: "assert",    desc: "a[ssert]  <data>  ", func: Assert(assert_cmd), help: "Assert the expected query result <data>", },
+        Cmd { name: "result",    desc: "res[ult]          ", func: QR(result_cmd),     help: "Display the last query result <data>", },
+        Cmd { name: "trace",     desc: "t[race]           ", func: Basic(no_cmd),      help: "Toggle tracing level", },
+        Cmd { name: "exit",      desc: "e[xit]            ", func: Basic(exit_cmd),    help: "Exit the program", },
+        Cmd { name: "#",         desc: "#                 ", func: Basic(no_cmd),      help: "Comment.", },
 
     ];
     // Helper functions
@@ -516,7 +517,9 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
 
         write!(help_string, "------------------------------------------------------\n").unwrap();
         for com in cmd_table {
-            write!(help_string, "{} - {}\n", com.desc, com.help).unwrap();
+            if com.desc.len() > 0 {
+                write!(help_string, "{} - {}\n", com.desc, com.help).unwrap();
+            }
         }
         write!(help_string, "------------------------------------------------------").unwrap();
         help_string

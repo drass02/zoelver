@@ -1,4 +1,3 @@
-
 use crate::factbase::{Argument, FactBase, Function, FunctionList, Term};
 use crate::query::{eval_inference, bind_values_to_function, query};
 use crate::Mode;

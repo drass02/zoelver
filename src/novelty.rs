@@ -1,68 +1,67 @@
 use std::collections::HashSet;
-use itertools::Itertools;
 use crate::factbase::{FunctionList, Term};
 
 type Pair = (Term, Term);
 
 pub(crate) struct Novelty {
+    fluents: HashSet<Term>,
     atoms_seen: HashSet<Term>,
     pairs_seen: HashSet<Pair>,
     n_two: bool
 }
 
-impl Novelty{
-    pub(crate) fn new(capacity_atoms: usize, capacity_pairs: usize) -> Self {
-        let atoms_seen = HashSet::with_capacity(capacity_atoms);
-        let pairs_seen = HashSet::with_capacity(capacity_pairs);
-        Self {atoms_seen, pairs_seen, n_two: false}
+impl Novelty {
+    pub(crate) fn new(seed: FunctionList, fluents: HashSet<Term>) -> Self {
+        let atoms_seen: HashSet<Term> = HashSet::with_capacity(fluents.len());
+        let pairs_seen: HashSet<Pair> = HashSet::with_capacity(fluents.len());
+        let mut n = Self {fluents, atoms_seen, pairs_seen, n_two: false};
+        let changes: Vec<Term> = seed.list.iter().map(|f| f.term.clone()).collect();
+        n.digest(changes, seed);
+        n
     }
 
-    #[inline]
-    /// check if negated fact is new
-    fn negation_is_new(&self, t: &mut Term) -> bool {
-        t.is_negation = !t.is_negation;
-        let is_new = !self.atoms_seen.contains(&t);
-        t.is_negation = !t.is_negation;
-        is_new
-    }
+    pub(crate) fn digest(&mut self, changes: Vec<Term>, nodefacts: FunctionList) -> bool {
 
-    pub(crate) fn digest(&mut self, mut changes: Vec<Term>, nodefacts: FunctionList) -> bool {
-        #[inline]
-        fn nterm(t: &Term) -> Term{
-            Term::new(t.name.clone(), !t.is_negation(), t.arguments.clone())
-        }
-        println!("Changes: {}", changes.iter().format(", "));
         let mut nov = false;
-        if !self.n_two {
-            for term in changes.iter_mut() {
-                if self.negation_is_new( term) {
-                    self.atoms_seen.insert(nterm(&term));
+        let node_state = self.assemble_node_state(nodefacts);
+
+        for atom in changes.iter(){
+            nov |= self.atoms_seen.insert(atom.clone())
+        }
+
+        if self.n_two {
+            for a in changes.iter() {
+                for b in node_state.iter(){
+                    if self.pairs_seen.insert( (a.clone(), b.clone()) ) {
+                        nov = true;
+                        self.pairs_seen.insert( (b.clone(), a.clone()) );
+                    }
                 }
-                nov |= self.atoms_seen.insert(term.clone());
             }
-        } else {
-            let pairs =
-                changes.into_iter()
-                    .cartesian_product(nodefacts.list)
-                    .map(|(t, f) | (t, f.term));
 
-            for (a,b) in pairs{
-                // presumably not-fact pair should have been seen before?
-                // todo: decide if this is needed
-                self.pairs_seen.insert((nterm(&a), b.clone()) );
-                self.pairs_seen.insert( (b.clone(), nterm(&a)));
-
-                // determine novelty
-                let fwd_is_nov = self.pairs_seen.insert((a.clone(), b.clone()));
-                let rev_is_nov = self.pairs_seen.insert((b.clone(),a.clone()));
-
-                nov |= fwd_is_nov | rev_is_nov;
-            }
         }
         nov
     }
 
-    pub(crate) fn set_novelty_two(&mut self){
+    /// determine which fluents are true/false in the current node
+    fn assemble_node_state(&self, nodefacts: FunctionList) -> Vec<Term> {
+
+        // add true facts
+        let mut nodeterms: Vec<Term> = nodefacts.list.into_iter()
+            .map(|f|f.term)
+            .collect();
+
+        // determine which fluents are false in the node, add them state
+        let mut false_facts: Vec<Term> = self.fluents.iter()
+            .filter(|f| !nodeterms.contains(f))
+            .map(|f| nterm(f))
+            .collect();
+        nodeterms.append(&mut false_facts);
+
+        nodeterms
+    }
+
+    pub(crate) fn set_novelty_two(&mut self) {
         self.atoms_seen.clear();
         self.pairs_seen.clear();
         self.n_two = true;
@@ -71,4 +70,9 @@ impl Novelty{
     pub(crate) fn is_novelty_two(&self) -> bool {
         self.n_two
     }
+}
+
+#[inline]
+fn nterm(t: &Term) -> Term {
+    Term::new(t.name.clone(), !t.is_negation(), t.arguments.clone())
 }
