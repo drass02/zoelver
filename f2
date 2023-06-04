@@ -1,0 +1,51 @@
+>$goal(x)
+Poke [0] -> Create Node[1]: parent[0], action: move(a2, b2)
+changes: !heroat(a2), heroat(b2), ^heroat(a2), !^heroat(b2)
+Poke [0] ->
+Select Node[1]
+Poke [1] -> Create Node[2]: parent[1], action: move(b2, a2)
+changes: !heroat(b2), heroat(a2), ^heroat(b2), !^heroat(a2)
+Poke [1] -> Create Node[3]: parent[1], action: move(b2, b3)
+changes: !heroat(b2), heroat(b3), ^heroat(b2), !^heroat(b3)
+Poke [1] -> Create Node[4]: parent[1], action: move(b2, c2)
+changes: !heroat(b2), heroat(c2), ^heroat(b2), !^heroat(c2)
+Poke [1] -> Create Node[5]: parent[1], action: pickup(b2, key1)
+changes: !keyat(key1, b2), !armfree(), holding(key1), ^keyat(key1, b2), ^armfree(), !^holding(key1)
+Poke [1] ->
+Select Node[2]
+Poke [2] -> Create Node[6]: parent[2], action: move(a2, b2)
+changes: !heroat(a2), heroat(b2), ^heroat(a2), !^heroat(b2)
+Prune Node[6]: parent[2], action: move(a2, b2)
+Poke [2] ->
+Select Node[3]
+Poke [3] -> Create Node[6]: parent[3], action: move(b3, c3)
+changes: !heroat(b3), heroat(c3), ^heroat(b3), !^heroat(c3)
+Poke [3] -> Create Node[7]: parent[3], action: move(b3, b2)
+changes: !heroat(b3), heroat(b2), ^heroat(b3), !^heroat(b2)
+Prune Node[7]: parent[3], action: move(b3, b2)
+Poke [3] ->
+Select Node[4]
+Poke [4] -> Create Node[7]: parent[4], action: move(c2, b2)
+changes: !heroat(c2), heroat(b2), ^heroat(c2), !^heroat(b2)
+Poke [4] -> Create Node[8]: parent[4], action: move(c2, c3)
+changes: !heroat(c2), heroat(c3), ^heroat(c2), !^heroat(c3)
+Prune Node[8]: parent[4], action: move(c2, c3)
+Poke [4] ->
+Select Node[5]
+Poke [5] -> Create Node[8]: parent[5], action: drop(b2, key1)
+changes: keyat(key1, b2), armfree(), !holding(key1), !^keyat(key1, b2), !^armfree(), ^holding(key1)
+Poke [5] -> Create Node[9]: parent[5], action: move(b2, a2)
+changes: !heroat(b2), heroat(a2), ^heroat(b2), !^heroat(a2)
+Prune Node[9]: parent[5], action: move(b2, a2)
+Poke [5] -> Create Node[9]: parent[5], action: move(b2, b3)
+changes: !heroat(b2), heroat(b3), ^heroat(b2), !^heroat(b3)
+Prune Node[9]: parent[5], action: move(b2, b3)
+Poke [5] -> Create Node[9]: parent[5], action: move(b2, c2)
+changes: !heroat(b2), heroat(c2), ^heroat(b2), !^heroat(c2)
+Prune Node[9]: parent[5], action: move(b2, c2)
+Poke [5] ->
+Select Node[6]
+Poke [6] -> Create Node[9]: parent[6], action: move(c3, c2)
+changes: !heroat(c3), heroat(c2), ^heroat(c3), !^heroat(c2)
+Max solve iterations exceeded.
+>

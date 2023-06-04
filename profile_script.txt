@@ -1,6 +1,5 @@
 # default script
-v off
 l
-strat bfs
+op
 $goal(x)
 exit

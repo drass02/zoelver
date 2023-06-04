@@ -14,14 +14,22 @@ pub fn parse_string_to_factbase(contents: String, mode: &Mode) -> Result<FactBas
         if line.starts_with('#') || line.len() == 0 || line.starts_with('%') {
             continue;
         }
-        let function = match parse_function(line) {
+        let mut ln: &str = &line[0..];
+        let mut is_entity = false;
+        if line.starts_with('@') {
+            is_entity = true;
+            ln = &line[1..];
+        }
+        let function = match parse_function(ln.to_string()) {
             Ok(f) => f,
             Err(e) => {
                 return Err(format!("{} on line #{}: \"{}\"", e, n + 1, l));
             }
         };
-        if function.is_fact() {
-            factbase.facts.add(function);
+        if is_entity {
+            factbase.entities.add(function)
+        } else if function.is_fact() {
+            factbase.facts.add(function)
         } else if function.is_action() {
             factbase.actions.add(function)
         } else {
@@ -138,8 +146,7 @@ fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
     let items: Vec<&str> = arg_string.split(',').collect();
     let mut arg_list: Vec<Argument> = vec![];
     if items.len() == 0 {
-        // return Err(format!("Expecting arguments in \"{}\"", arg_string));
-        return Ok(arg_list);
+        return Err(format!("Expecting arguments in \"{}\"", arg_string));
     }
 
     // check if argument is_literal and create Argument accordingly ...
@@ -159,8 +166,10 @@ fn parse_arguments(arg_string: &str) -> Result<Vec<Argument>, String> {
                 return Err(format!("Argument name must be alphanumeric or \'_\' in \"{}\"", arg_string));
             }
         }
-        let arg = a.into();
-        arg_list.push(Argument::new(arg, is_literal))
+        if a != "" {
+            let arg = a.into();
+            arg_list.push(Argument::new(arg, is_literal))
+        }
     }
     Ok(arg_list)
 }

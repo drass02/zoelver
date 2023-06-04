@@ -201,3 +201,140 @@ Avg. Join Size        = 2.776362
 Deepest Query         = 6
 ----------------------------------
 >
+
+
+
+
+/home/roberto/.cargo/bin/cargo run --color=always --package zoelver --bin zoelver
+    Finished dev [unoptimized + debuginfo] target(s) in 0.01s
+     Running `target/debug/zoelver`
+Zoelver 0.3.0 - An endearingly slow solver seeking to improve.
+>l
+Factbase loaded ok.
+>$goal(x)
+goal(x) = true
+(c1)
+Solution:
+[1] move(a2, b2)
+[5] pickup(b2, key1)
+[12] move(b2, b3)
+[19] move(b3, c3)
+[29] move(c3, c4)
+[44] unlock(c4, b4)
+[55] move(c4, b4)
+[64] drop(b4, key1)
+[72] pickup(b4, key2)
+[79] move(b4, c4)
+[89] unlock(c4, d4)
+[107] move(c4, d4)
+[121] drop(d4, key2)
+[135] pickup(d4, key4)
+[146] move(d4, c4)
+[154] move(c4, c3)
+[165] move(c3, c2)
+[179] unlock(c2, d2)
+[194] move(c2, d2)
+[213] drop(d2, key4)
+[229] pickup(d2, key3)
+[241] move(d2, c2)
+[255] unlock(c2, c1)
+[271] move(c2, c1)
+>st
+----------------------------------
+Solve Strategy        = iw
+Solve Time            = 428ms
+Solve Iterations      = 959
+Nodes Created         = 696
+Per Node              = 0.615ms
+Nodes Pruned          = 59%
+Nodes Expanded        = 75%
+Inferences Processed  = 3612
+Merges performed      = 3347
+Tuples compared       = 17070
+Avg. Join Size        = 1.0640404
+Deepest Query         = 2
+----------------------------------
+>
+>$heroat(=c1)
+heroat(=c1) = true
+(c1)
+Solution:
+[1] move(a2, b2)
+[5] pickup(b2, key1)
+[12] move(b2, b3)
+[19] move(b3, c3)
+[29] move(c3, c4)
+[44] unlock(c4, b4)
+[55] move(c4, b4)
+[64] drop(b4, key1)
+[72] pickup(b4, key2)
+[79] move(b4, c4)
+[89] unlock(c4, d4)
+[107] move(c4, d4)
+[121] drop(d4, key2)
+[135] pickup(d4, key4)
+[146] move(d4, c4)
+[154] move(c4, c3)
+[165] move(c3, c2)
+[179] unlock(c2, d2)
+[194] move(c2, d2)
+[213] drop(d2, key4)
+[229] pickup(d2, key3)
+[241] move(d2, c2)
+[255] unlock(c2, c1)
+[271] move(c2, c1)
+>st
+----------------------------------
+Solve Strategy        = iw
+Solve Time            = 430ms
+Solve Iterations      = 959
+Nodes Created         = 696
+Per Node              = 0.618ms
+Nodes Pruned          = 59%
+Nodes Expanded        = 75%
+Inferences Processed  = 2915
+Merges performed      = 2650
+Tuples compared       = 16373
+Avg. Join Size        = 0.8140405
+Deepest Query         = 2
+----------------------------------
+>
+
+
+
+
+
+>$goal(x)
+Poke [0] -> Create Node[1]: parent[0], action: move(a2, b2)
+changes: !heroat(a2), heroat(b2), ^heroat(a2), !^heroat(b2)
+Poke [0] ->
+Select Node[1]
+Poke [1] -> Create Node[2]: parent[1], action: move(b2, a2)
+changes: !heroat(b2), heroat(a2), ^heroat(b2), !^heroat(a2)
+Poke [1] -> Create Node[3]: parent[1], action: move(b2, b3)
+changes: !heroat(b2), heroat(b3), ^heroat(b2), !^heroat(b3)
+Poke [1] -> Create Node[4]: parent[1], action: move(b2, c2)
+changes: !heroat(b2), heroat(c2), ^heroat(b2), !^heroat(c2)
+Poke [1] -> Create Node[5]: parent[1], action: pickup(b2, key1)
+changes: !keyat(key1, b2), !armfree(), holding(key1), ^keyat(key1, b2), ^armfree(), !^holding(key1)
+Poke [1] ->
+Select Node[2]
+Poke [2] -> Create Node[6]: parent[2], action: move(a2, b2)
+changes: !heroat(a2), heroat(b2), ^heroat(a2), !^heroat(b2)
+Prune Node[6]: parent[2], action: move(a2, b2)
+Poke [2] ->
+Select Node[3]
+Poke [3] -> Create Node[6]: parent[3], action: move(b3, c3)
+changes: !heroat(b3), heroat(c3), ^heroat(b3), !^heroat(c3)
+Poke [3] -> Create Node[7]: parent[3], action: move(b3, b2)
+changes: !heroat(b3), heroat(b2), ^heroat(b3), !^heroat(b2)
+Prune Node[7]: parent[3], action: move(b3, b2)
+Poke [3] ->
+Select Node[4]
+Poke [4] -> Create Node[7]: parent[4], action: move(c2, b2)
+changes: !heroat(c2), heroat(b2), ^heroat(c2), !^heroat(b2)
+Poke [4] -> Create Node[8]: parent[4], action: move(c2, c3)
+changes: !heroat(c2), heroat(c3), ^heroat(c2), !^heroat(c3)
+Prune Node[8]: parent[4], action: move(c2, c3)
+Poke [4] ->
+Select Node[5]
