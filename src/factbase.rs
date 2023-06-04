@@ -301,7 +301,7 @@ impl FactBase {
 
     /// expand_self_inferences: evaluate all self-inferences, add the resulting facts and remove the inferences from the factbase.
     /// generates any missing assertions for affected facts.
-    fn expand_self_inferences(&mut self) -> Result<(), String> {
+    pub(crate) fn expand_self_inferences(&mut self) -> Result<(), String> {
         let mut new_inferences = FunctionList::new();
         for inference in &self.inferences.list {
             let mut mode = Mode::new();
@@ -326,21 +326,15 @@ impl FactBase {
     }
 
 
-    /// normalize: re-state the fact base without self-references.
-    pub (crate) fn normalize(&mut self) -> Result <(), String> {
-        self.expand_self_inferences()
-    }
 
-
-    /// negation_normalize: re-state factbase with positive equivalents for negated conditions
-    // Restate negated conditions and generate associated inverted facts and self-referencing conditions
-    // e.g., !locked() condition becomes not_locked() condition and generates all not_locked() facts.
+    /// refactor_negations: re-state factbase with positive equivalents for negated conditions. Assumes no self-referencing inferences.
+    // Restate negated conditions and generate associated inverted facts
+    // e.g., !locked() condition becomes ^locked() condition and generates all ^locked() facts.
     // Restate negated assertions and generate corresponding inverted assertions
-    // e.g., locked() assertion generates not_locked() de-assert
-    // e.g., !locked() de-assert generates not_locked() assert
-    pub (crate) fn negation_normalize(&mut self) -> Result <(), String> {
+    // e.g., locked() assertion generates ^locked() de-assert
+    // e.g., !locked() de-assert generates ^locked() assert
+    pub (crate) fn refactor_negations(&mut self) -> Result <(), String> {
         let mut fact_todo: Vec<Term> = vec![]; // collects the facts that must be added later.
-        let mut self_inferences = vec![]; // records self-referring inferences.
         // closure to invert a condition and add to the fact to do list.
         let mut invert = |condition: &mut Condition| {
             if condition.is_negation() {
@@ -351,23 +345,11 @@ impl FactBase {
         };
         // process inferences
         for inference in &mut self.inferences.list {
-            // add inversions for all self-referencing inferences ... could be overkill but so be it.
-            if inference.conditions.len() == 1 && inference.term.name == inference.conditions[0].term.name {
-                let mut new_inference = inference.clone();
-                let name = ("^".to_owned() + &inference.term.name.to_string()).into();
-                new_inference.term.name = name;
-                new_inference.conditions[0].term.name = name;
-                new_inference.normalize()?;
-                self_inferences.push(new_inference);
-            } else {
-                // otherwise, deal with any negated conditions in the inference.
-                for condition in &mut inference.conditions {
-                    invert(condition);
-                }
-            inference.normalize()?;
+            for condition in &mut inference.conditions {
+                invert(condition);
             }
+            inference.normalize()?;
         }
-        self.inferences.list.append(&mut self_inferences.clone());
 
         // process actions
         for action in self.actions.list.iter_mut() {
@@ -383,20 +365,16 @@ impl FactBase {
             // invert assertions as well ...
             let mut new_assertions: Vec<Assertion> = vec![];
             let assertions_todo = action.assertions.iter()
-                .filter(|a|fact_todo.contains(&a.term));
+                .filter(|a|
+                    fact_todo.iter().any(|t| t.name == a.term.name)
+                );
             for assertion in assertions_todo {
                 let name: Symbol = ("^".to_owned() + &assertion.term.name.to_string()).into();
-                let mut new_assert: Assertion;
+                let new_assert: Assertion;
                 if assertion.is_negation() {
                     new_assert = Assertion::new(Term::new(name, false, assertion.term.arguments.clone()));
                 } else {
                     new_assert = Assertion::new(Term::new(name, true, assertion.term.arguments.clone()));
-                    // for assertions that refer to self-referencing inferenes ... add in the referred condition as well.
-                    if let Some(ix) = self_inferences.iter()
-                        .position(|inference| inference.term.name == new_assert.term.name) {
-                        new_assertions.push(new_assert.clone());
-                        new_assert.term.arguments = self_inferences[ix].conditions[0].term.arguments.clone();
-                    }
                 }
                 new_assertions.push(new_assert);
             }

@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::{fmt, time};
-use std::fmt::Formatter;
+use std::fmt::{Formatter};
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
 use crate::{HeuristicType, Mode, novelty};
 use crate::query::{query, eval_inference, QueryReturn, ValTuple};
@@ -156,8 +156,7 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
 
     let normalized = {
         let mut new = factbase.clone();
-        new.normalize()?;
-        new.negation_normalize()?;
+        new.refactor_negations()?;
         new
     };
     let mut relaxed = {
@@ -247,7 +246,6 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
     node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
 
     /* ---------IW--------- */
-    factbase.normalize()?;
     let mut nov = novelty::Novelty::new(node.facts.clone(), factbase.generate_fluents()?);
     /* -------------------- */
 

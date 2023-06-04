@@ -5,7 +5,6 @@ use std::io::Write;
 use std::fmt::{Formatter, Write as FmtWrite};
 use std::str::FromStr;
 use std::time::{Duration};
-use itertools::Itertools;
 use factbase::FactBase;
 use crate::Com::{Basic, Input, SetMode, Query, Standard, Display, Xform, QR, Assert};
 use crate::heuristics::HeuristicType;
@@ -169,24 +168,17 @@ fn show_cmd(factbase_ref: &FactBase) {
 
 /// opennorm_cmd: negative normalize the fact base
 fn opennorm_cmd(factbase: &mut FactBase) -> Result <(), String> {
-    factbase.negation_normalize()?;
+    factbase.refactor_negations()?;
     println!("Factbase \"Open World\" normalized.");
     Ok(())
 }
 
 
-/// norm_cmd: normalize the fact base
-fn norm_cmd(factbase: &mut FactBase) -> Result <(), String> {
-    factbase.normalize()?;
-    println!("Factbase normalized.");
-    Ok(())
-}
-
 
 /// xform_cmd: display factbase
 fn relax_cmd(factbase: &mut FactBase) -> Result <(), String> {
     factbase.relax()?;
-    println!("Factbase transformation complete.");
+    println!("Relax factbase complete.");
     Ok(())
 }
 
@@ -246,7 +238,7 @@ fn load_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode) -> Result 
         Err(e) => return Err(e)
     };
     *factbase = fbase;
-    factbase.normalize()?;
+    factbase.expand_self_inferences()?;
     Ok(())
 }
 
@@ -473,7 +465,6 @@ fn process_cmd(user_cmd: &str, factbase: &mut FactBase, mode: &mut Mode, last: &
         Cmd { name: "help",      desc: "h[elp]            ", func: Basic(no_cmd),      help: "Help", },
         Cmd { name: "input",     desc: "i[nput]   <file>  ", func: Input(input_cmd),   help: "Input commands from <file>", },
         Cmd { name: "load",      desc: "l[oad]    <file>  ", func: Standard(load_cmd), help: "Load fact base config from <file>", },
-        Cmd { name: "normalize", desc: "no[rmalize]       ", func: Xform(norm_cmd),    help: "Normalize factbase (expend self-inferences).", },
         Cmd { name: "openworld" ,desc: "op[enworld]       ", func: Xform(opennorm_cmd),help: "Open World normalize factbase.", },
         Cmd { name: "relax",     desc: "rel[ax]           ", func: Xform(relax_cmd),   help: "Generate \"relaxed\" version of the factbase.", },
         Cmd { name: "show",      desc: "s[how]            ", func: Display(show_cmd),  help: "Show the fact base", },

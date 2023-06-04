@@ -76,9 +76,3 @@ impl Novelty {
 fn nterm(t: &Term) -> Term {
     Term::new(t.name.clone(), !t.is_negation(), t.arguments.clone())
 }
-
-#[inline]
-/// a fluent describes a fact which could be true or false, but does not contain actual truth value
-fn into_fluent(t: &Term) -> Term {
-    Term::new(t.name.clone(), false, t.arguments.clone())
-}
