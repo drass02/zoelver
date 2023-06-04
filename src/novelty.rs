@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use itertools::Itertools;
 use crate::factbase::{FunctionList, Term};
 
 type Pair = (Term, Term);
@@ -15,7 +16,7 @@ impl Novelty {
         let atoms_seen: HashSet<Term> = HashSet::with_capacity(fluents.len());
         let pairs_seen: HashSet<Pair> = HashSet::with_capacity(fluents.len());
         let mut n = Self {fluents, atoms_seen, pairs_seen, n_two: false};
-        let changes: Vec<Term> = seed.list.iter().map(|f| f.term.clone()).collect();
+        let changes = n.assemble_node_state(seed.clone());
         n.digest(changes, seed);
         n
     }
@@ -26,7 +27,7 @@ impl Novelty {
         let node_state = self.assemble_node_state(nodefacts);
 
         for atom in changes.iter(){
-            nov |= self.atoms_seen.insert(atom.clone())
+            nov |= self.atoms_seen.insert(atom.clone());
         }
 
         if self.n_two {
