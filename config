@@ -4,9 +4,6 @@
 @room(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
 @from(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
 @to(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
-%@room(a1, b1)
-%@from(a1, b1)
-%@to(a1, b1)
 @color(red, yellow, rainbow, purple)
 @key(key1, key2, key3, key4)
 
@@ -41,7 +38,7 @@ corridor(c4, d4)
 
 keyat(key1, b2)
 keycolor(key1, red)
-keyat(key2, b4)
+%keyat(key2, b4)
 keycolor(key2, yellow)
 keyat(key3, d2)
 keycolor(key3, rainbow)
@@ -59,15 +56,16 @@ locked(b4, c4)
 lockcolor(b4, c4, red)
 %risky(b4, c4)
 
-locked(c4, d4)
+%locked(c4, d4)
 lockcolor(c4, d4, yellow)
 
 locked(c2, d2)
 lockcolor(c2, d2, purple)
 
 # Starting State
-heroat(a2)
-armfree()
+heroat(c4)
+holding(key2)
+%armfree()
 treasureat(c1)
 
 # Goal

@@ -97,7 +97,7 @@ impl Mode {
             query_level: 0,
             deepest_query: 0,
             max_query_level: MAX_QUERY_LEVEL,
-            solve_strategy: SolveStrategy::IW,
+            solve_strategy: SolveStrategy::H(HeuristicType::HAdd),
             capacity_new_nodes: 10,
             capacity_used_nodes: 50,
             capacity_iw_atoms: 1000,
