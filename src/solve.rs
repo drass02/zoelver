@@ -28,6 +28,7 @@ struct SolveNode {
     facts: FunctionList,
     changes: Vec<Term>,
     valid_actions: Vec<Action>,
+    extra_history: Vec<(Term, ValTuple, usize)>
 }
 impl fmt::Display for SolveNode {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -38,7 +39,7 @@ impl fmt::Display for SolveNode {
 }
 impl SolveNode {
     fn new(id: usize, parent: usize, cost: usize, history: (Term, ValTuple), facts: FunctionList, changes: Vec<Term>) -> Self {
-        Self { id, parent, cost, history, facts, changes, valid_actions: vec![] }
+        Self { id, parent, cost, history, facts, changes, valid_actions: vec![], extra_history: vec![] }
     }
     fn is_empty(&self) -> bool {
         self.valid_actions.is_empty()
@@ -155,6 +156,7 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
 
     let normalized = {
         let mut new = factbase.clone();
+        new.normalize()?;
         new.negation_normalize()?;
         new
     };
@@ -173,6 +175,8 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
         // try next action from node
         if let Some(mut new_node) = node.poke(mode)? {
             new_node.id = used_nodes.len() + new_nodes.len() + 1;
+            new_node.extra_history = node.extra_history.clone();
+            new_node.extra_history.push((new_node.history.0.clone(), new_node.history.1.clone(), node.id));
             if mode.verbose && new_node.id % mode.progress == 0{
                 println!("Create {}", new_node);
             }
@@ -219,8 +223,15 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
 
     mode.add_stats(query_mode);
     mode.add_stats(eval_mode);
-    let sr = SolveReturn { qr, history: node.get_history(&used_nodes) };
+
+    let sr = SolveReturn { qr, history: extra_history_thingy(node.extra_history) };
     Ok(sr)
+}
+
+fn extra_history_thingy(thing: Vec<(Term, ValTuple, usize)>) -> Vec<(usize, Term)>{
+    thing.iter().map(|(t,v,id)|
+        (*id, Term::new(t.name, false, v.iter().map(|s| Argument::new(*s,false)).collect())))
+        .collect()
 }
 
 /// iterative width solve, up to width 2
@@ -236,7 +247,8 @@ fn iw_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode) -> SolveR
     node.eval(&factbase.inferences, &factbase.actions, &mut eval_mode)?;
 
     /* ---------IW--------- */
-    let mut nov = novelty::Novelty::new(mode.capacity_iw_atoms, mode.capacity_iw_pairs);
+    factbase.normalize()?;
+    let mut nov = novelty::Novelty::new(node.facts.clone(), factbase.generate_fluents()?);
     /* -------------------- */
 
     let mut qr = query(goal, &factbase.facts, &factbase.inferences, &factbase.actions, &mut query_mode)?;
