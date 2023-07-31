@@ -190,7 +190,7 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
 
             // only keep a node if its reached via cheapest path to its state (so far)
             let keep_node = match depth_table.get(&new_node.facts.list) {
-                Some(&cost_so_far) => cost_so_far < new_node.cost_so_far, // node is cheapest
+                Some(&table_cost) => table_cost > new_node.cost_so_far, // node is cheapest
                 None => true // state is new
             };
 
@@ -209,11 +209,11 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
             used_nodes.push(node);
             let idx = new_nodes.iter()
                 .enumerate()
-                .min_by_key(|(_i, x)| (x.true_cost(), x.id))
+                .min_by_key(|(_i, x)| (x.hcost, x.id))
                 .expect("New node list is empty, despite having just made sure it was not")
                 .0;
             node = new_nodes.swap_remove_back(idx).expect("index out of bounds when selecting node to poke");
-            if node.true_cost() == usize::MAX {
+            if node.hcost == usize::MAX {
                 return Err(format!("Min cost node has infinite cost. Goal unreachable"));
             }
             if mode.verbose && node.id % mode.progress == 0{
