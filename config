@@ -38,7 +38,7 @@ corridor(c4, d4)
 
 keyat(key1, b2)
 keycolor(key1, red)
-%keyat(key2, b4)
+keyat(key2, b4)
 keycolor(key2, yellow)
 keyat(key3, d2)
 keycolor(key3, rainbow)
@@ -56,16 +56,15 @@ locked(b4, c4)
 lockcolor(b4, c4, red)
 %risky(b4, c4)
 
-%locked(c4, d4)
+locked(c4, d4)
 lockcolor(c4, d4, yellow)
 
 locked(c2, d2)
 lockcolor(c2, d2, purple)
 
 # Starting State
-heroat(c4)
-holding(key2)
-%armfree()
+heroat(a2)
+armfree()
 treasureat(c1)
 
 # Goal

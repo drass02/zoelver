@@ -1,6 +1,6 @@
 // solve.rs
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::{fmt, time};
 use std::fmt::{Formatter};
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
@@ -170,6 +170,7 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
         new
     };
 
+    let mut depth_table: HashMap<Vec<Function>, usize> = HashMap::new();
     let cost = addmax.get_cost(&goal, &relaxed, mode)?;
     let mut node = SolveNode::new(0, 0, cost, (Term::blank(), vec![]), no_negations.facts.clone(), vec![]);
     node.eval(&no_negations.inferences, &no_negations.actions, &mut eval_mode)?;
@@ -186,7 +187,18 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
             }
             new_node.hcost = node.hcost -1;
             new_node.cost_so_far = node.cost_so_far + 1;
-            new_nodes.push_back(new_node);
+
+            // only keep a node if its reached via cheapest path to its state (so far)
+            let keep_node = match depth_table.get(&new_node.facts.list) {
+                Some(&cost_so_far) => cost_so_far < new_node.cost_so_far, // node is cheapest
+                None => true // state is new
+            };
+
+            if keep_node {
+                depth_table.insert(new_node.facts.list.clone(), new_node.cost_so_far);
+                new_nodes.push_back(new_node);
+            }
+
             // no new action, if no new nodes, then we're out of options.
         } else if new_nodes.is_empty() {
             mode.add_stats(query_mode);
