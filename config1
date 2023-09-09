@@ -1,0 +1,79 @@
+# Problem 1 Config File
+
+# Entities
+@room(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
+@from(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
+@to(a1, b1, c1, d1, a2, b2, c2, d2, a3, b3, c3, d3, a4, b4, c4, d4)
+@color(red, yellow, rainbow, purple)
+@key(key1, key2, key3, key4)
+
+# General Inferences
+corridor(from, to): corridor(to, from)
+locked(from, to): locked(to, from)
+risky(from, to): risky(to, from)
+lockcolor(from, to, color): lockcolor(to, from, color)
+can_move(from, to): heroat(from), corridor(from, to), !locked(from, to)
+
+# Allowed Actions
+unlock_multi(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), keyuse_multi(key), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
+unlock_1(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), keyuse_1(key), lockcolor(from, to, color) > !locked(from, to), !locked(to, from), !keyuse_1(key)
+unlock_2(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), keyuse_2(key), lockcolor(from, to, color) > !locked(from, to), !locked(to, from), !keyuse_2(key), keyuse_1(key)
+pickup(room, key): heroat(room), keyat(key, room), armfree(), !messy(room) > !keyat(key, room), !armfree(), holding(key)
+move(from, to): can_move(from, to), !risky(from, to) > !heroat(from), heroat(to)
+riskymove(from, to): can_move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)
+drop(room, key): holding(key), heroat(room) > keyat(key, room), armfree(), !holding(key)
+clean(room): messy(room) > !messy(room)
+
+
+# Predicates
+corridor(a2, b2)
+corridor(b2, c2)
+corridor(c2, d2)
+corridor(c2, c1)
+corridor(b2, b3)
+corridor(b3, b4)
+corridor(c2, c3)
+corridor(c3, c4)
+corridor(c3, b3)
+corridor(c4, b4)
+corridor(c4, d4)
+
+
+keyat(key1, b2)
+keycolor(key1, red)
+keyuse_multi(key1)
+keyat(key2, b4)
+keycolor(key2, yellow)
+keyuse_2(key2)
+keyat(key3, d2)
+keycolor(key3, rainbow)
+keyuse_1(key3)
+keyat(key4, d4)
+keycolor(key4, purple)
+keyuse_1(key4)
+
+locked(c2, c1)
+lockcolor(c2, c1, rainbow)
+
+
+locked(b3, b4)
+lockcolor(b3, b4, red)
+risky(b3, b4)
+
+locked(b4, c4)
+lockcolor(b4, c4, red)
+risky(b4, c4)
+
+locked(c4, d4)
+lockcolor(c4, d4, yellow)
+
+locked(c2, d2)
+lockcolor(c2, d2, purple)
+
+# Starting State
+heroat(a2)
+armfree()
+treasureat(c1)
+
+# Goal
+goal(room): heroat(room), treasureat(room)
