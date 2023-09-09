@@ -15,12 +15,15 @@ lockcolor(from, to, color): lockcolor(to, from, color)
 can_move(from, to): heroat(from), corridor(from, to), !locked(from, to)
 
 # Allowed Actions
-unlock(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
-pickup(room, key): !messy(room), heroat(room), keyat(key, room), armfree() > !keyat(key, room), !armfree(), holding(key)
+unlock_multi(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), keyuse_multi(key), lockcolor(from, to, color) > !locked(from, to), !locked(to, from)
+unlock_1(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), keyuse_1(key), lockcolor(from, to, color) > !locked(from, to), !locked(to, from), !keyuse_1(key)
+unlock_2(from, to, key, color): heroat(from), locked(from, to), holding(key), keycolor(key, color), keyuse_2(key), lockcolor(from, to, color) > !locked(from, to), !locked(to, from), !keyuse_2(key), keyuse_1(key)
+pickup(room, key): heroat(room), keyat(key, room), armfree(), !messy(room) > !keyat(key, room), !armfree(), holding(key)
 move(from, to): can_move(from, to), !risky(from, to) > !heroat(from), heroat(to)
 riskymove(from, to): can_move(from, to), risky(from, to) > !corridor(from, to), !corridor(to, from), messy(to), !heroat(from), heroat(to)
 drop(room, key): holding(key), heroat(room) > keyat(key, room), armfree(), !holding(key)
 clean(room): messy(room) > !messy(room)
+
 
 # Predicates
 corridor(a2, b2)
@@ -35,17 +38,23 @@ corridor(c3, b3)
 corridor(c4, b4)
 corridor(c4, d4)
 
+
 keyat(key1, b2)
 keycolor(key1, red)
+keyuse_multi(key1)
 keyat(key2, b4)
 keycolor(key2, yellow)
+keyuse_2(key2)
 keyat(key3, d2)
 keycolor(key3, rainbow)
+keyuse_1(key3)
 keyat(key4, d4)
 keycolor(key4, purple)
+keyuse_1(key4)
 
 locked(c2, c1)
 lockcolor(c2, c1, rainbow)
+
 
 locked(b3, b4)
 lockcolor(b3, b4, red)
