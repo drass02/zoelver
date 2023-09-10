@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use itertools::Itertools;
 use crate::factbase::{FunctionList, Term};
 
 type Pair = (Term, Term);

@@ -1,6 +1,6 @@
 // solve.rs
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::{fmt, time};
 use std::fmt::{Formatter};
 use crate::factbase::{Argument, Assertion, FactBase, Function, FunctionList, Term};
@@ -23,7 +23,8 @@ impl Action {
 struct SolveNode {
     id: usize,
     parent: usize,
-    cost: usize,
+    hcost: usize,
+    cost_so_far: usize,
     history: (Term, ValTuple),
     facts: FunctionList,
     changes: Vec<Term>,
@@ -39,7 +40,7 @@ impl fmt::Display for SolveNode {
 }
 impl SolveNode {
     fn new(id: usize, parent: usize, cost: usize, history: (Term, ValTuple), facts: FunctionList, changes: Vec<Term>) -> Self {
-        Self { id, parent, cost, history, facts, changes, valid_actions: vec![], extra_history: vec![] }
+        Self { id, parent, hcost: cost, cost_so_far: 0, history, facts, changes, valid_actions: vec![], extra_history: vec![] }
     }
     fn is_empty(&self) -> bool {
         self.valid_actions.is_empty()
@@ -85,7 +86,7 @@ impl SolveNode {
                 new_facts.list.push(func);
             }
         }
-        Ok(SolveNode::new(0, self.id, self.cost, (action.term.clone(), val_tuple.clone()), new_facts, changes))
+        Ok(SolveNode::new(0, self.id, self.hcost, (action.term.clone(), val_tuple.clone()), new_facts, changes))
     }
     /// node.poke: apply the next valid action to node; returns a new node holding the changed state
     fn poke(&mut self, mode: &mut Mode) -> Result<Option<SolveNode>, String> {
@@ -125,6 +126,10 @@ impl SolveNode {
             history
         }
     }
+
+    fn true_cost(&self) -> usize {
+        self.cost_so_far.saturating_add(self.hcost)
+    }
 }
 
 pub(crate) type SolveResult = Result<SolveReturn, String>;
@@ -154,22 +159,23 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
     let mut used_nodes: Vec<SolveNode> = Vec::with_capacity(mode.capacity_used_nodes);
     mode.solve_iterations = 0;
 
-    let normalized = {
+    let no_negations = {
         let mut new = factbase.clone();
         new.refactor_negations()?;
         new
     };
     let mut relaxed = {
-        let mut new = normalized.clone();
+        let mut new = no_negations.clone();
         new.relax()?;
         new
     };
 
+    let mut depth_table: HashMap<Vec<Function>, usize> = HashMap::new();
     let cost = addmax.get_cost(&goal, &relaxed, mode)?;
-    let mut node = SolveNode::new(0, 0, cost, (Term::blank(), vec![]), normalized.facts.clone(), vec![]);
-    node.eval(&normalized.inferences, &normalized.actions, &mut eval_mode)?;
+    let mut node = SolveNode::new(0, 0, cost, (Term::blank(), vec![]), no_negations.facts.clone(), vec![]);
+    node.eval(&no_negations.inferences, &no_negations.actions, &mut eval_mode)?;
 
-    let mut qr = query(goal, &normalized.facts, &normalized.inferences, &normalized.actions, &mut query_mode)?;
+    let mut qr = query(goal, &no_negations.facts, &no_negations.inferences, &no_negations.actions, &mut query_mode)?;
     while !qr.status {
         // try next action from node
         if let Some(mut new_node) = node.poke(mode)? {
@@ -179,8 +185,20 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
             if mode.verbose && new_node.id % mode.progress == 0{
                 println!("Create {}", new_node);
             }
-            new_node.cost = node.cost-1;
-            new_nodes.push_back(new_node);
+            new_node.hcost = node.hcost -1;
+            new_node.cost_so_far = node.cost_so_far + 1;
+
+            // only keep a node if its reached via cheapest path to its state (so far)
+            let keep_node = match depth_table.get(&new_node.facts.list) {
+                Some(&table_cost) => table_cost > new_node.cost_so_far, // node is cheapest
+                None => true // state is new
+            };
+
+            if keep_node {
+                depth_table.insert(new_node.facts.list.clone(), new_node.cost_so_far);
+                new_nodes.push_back(new_node);
+            }
+
             // no new action, if no new nodes, then we're out of options.
         } else if new_nodes.is_empty() {
             mode.add_stats(query_mode);
@@ -191,20 +209,23 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
             used_nodes.push(node);
             let idx = new_nodes.iter()
                 .enumerate()
-                .min_by_key(|(_i, x)| x.cost)
+                .min_by_key(|(_i, x)| (x.hcost, x.id))
                 .expect("New node list is empty, despite having just made sure it was not")
                 .0;
             node = new_nodes.swap_remove_back(idx).expect("index out of bounds when selecting node to poke");
+            if node.hcost == usize::MAX {
+                return Err(format!("Min cost node has infinite cost. Goal unreachable"));
+            }
             if mode.verbose && node.id % mode.progress == 0{
-                println!("\nSelect Node[{}] (cost = {})", node.id, node.cost);
+                println!("\nSelect Node[{}] (hcost={}, depth={})", node.id, node.hcost, node.cost_so_far);
                 // print!("{}", node.facts);
             }
             // check if selected node satisfies goal
-            qr = query(goal, &node.facts, &normalized.inferences, &normalized.actions, &mut query_mode)?;
+            qr = query(goal, &node.facts, &no_negations.inferences, &no_negations.actions, &mut query_mode)?;
             if qr.status { break }
             // expand the selected node
-            node.eval(&normalized.inferences, &normalized.actions, &mut eval_mode)?;
-            node.cost = {
+            node.eval(&no_negations.inferences, &no_negations.actions, &mut eval_mode)?;
+            node.hcost = {
                 relaxed.facts = node.facts;
                 let cost = addmax.get_cost(&goal, &relaxed, mode)?;
                 node.facts = relaxed.facts;
