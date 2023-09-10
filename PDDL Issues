@@ -1,0 +1,7 @@
+parse goal spec "goal[fact(), fact()] at end of file" to vector of facts in factbase.goal
+change $olve to not take an argument and use "goal" as above
+single object list vs entity list
+subtypes
+
+move(from, to): at_robby(from) > !at_robby(from), at_robby(to) --> this should instantiate "to" to all possible values of to. So, if a variable in the head does not exist in the body, then we should see if there is an entity and use that to derive all possible values. if there is no entity then !!!!!!!!
+We should require entities ??? heuristics requires it, so there.
