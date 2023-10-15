@@ -164,12 +164,12 @@ fn h_solve(goal: &Function, factbase: &mut FactBase, mode: &mut Mode, addmax: He
         new.refactor_negations()?;
         new
     };
+
     let mut relaxed = {
         let mut new = no_negations.clone();
         new.relax()?;
         new
     };
-
     let mut depth_table: HashMap<Vec<Function>, usize> = HashMap::new();
     let cost = addmax.get_cost(&goal, &relaxed, mode)?;
     let mut node = SolveNode::new(0, 0, cost, (Term::blank(), vec![]), no_negations.facts.clone(), vec![]);

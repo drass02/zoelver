@@ -1,0 +1,23 @@
+# Entities
+@to(rooma, roomb)
+
+# Actions
+move(from, to): robby_at(from), !robby_at(to) > !robby_at(from), robby_at(to)
+pickup(ball, room, grip): robby_at(room), ball_at(ball, room), free(grip) > carry(ball, grip), !ball_at(ball, room), !free(grip)
+drop(ball, room, grip): robby_at(room), carry(ball, grip) > !carry(ball, grip), ball_at(ball, room), free(grip)
+
+# Initial State
+free(left)
+free(right)
+robby_at(rooma)
+ball_at(ball1, rooma)
+ball_at(ball2, rooma)
+ball_at(ball3, rooma)
+ball_at(ball4, rooma)
+ball_at(ball5, rooma)
+ball_at(ball6, rooma)
+
+# Goal
+goalroom(roomb)
+goalballs(ball1, ball2, ball3, ball4, ball5, ball6)
+goal(b1, b2, b3, b4, b5, b6, room): goalballs(b1, b2, b3, b4, b5, b6), goalroom(room), ball_at(b1, room), ball_at(b2, room), ball_at(b3, room), ball_at(b4, room), ball_at(b5, room), ball_at(b6, room)
