@@ -1,0 +1,46 @@
+# Entities
+@x(c5,c4,c3,c2,c1,d5,d4,d3,d2,d1,p5,p4,p3,p2,p1,z5,z4,z3,z2,z1,k5,k4,k3,k2,k1)
+
+# Actions
+rewind_movie_2(): counter_at_two_hours() > movie_rewound()
+rewind_movie(): counter_at_other_than_two_hours() > movie_rewound(), !counter_at_zero()
+reset_counter(): true() > counter_at_zero()
+true()
+
+get_chips(x): chips(x) > have_chips()
+get_dip(x): dip(x) > have_dip()
+get_pop(x): pop(x) > have_pop()
+get_cheese(x): cheese(x) > have_cheese()
+get_crackers(x): crackers(x) > have_crackers()
+
+# Init
+#chips(c5)
+#chips(c4)
+#chips(c3)
+#chips(c2)
+chips(c1)
+#dip(d5)
+#dip(d4)
+#dip(d3)
+#dip(d2)
+dip(d1)
+#pop(p5)
+#pop(p4)
+#pop(p3)
+#pop(p2)
+pop(p1)
+#cheese(z5)
+#cheese(z4)
+#cheese(z3)
+#cheese(z2)
+cheese(z1)
+#crackers(k5)
+#crackers(k4)
+#crackers(k3)
+#crackers(k2)
+crackers(k1)
+counter_at_other_than_two_hours()
+
+# Goal
+
+goal(): movie_rewound(), counter_at_zero(), have_chips(), have_dip(), have_pop(), have_cheese(), have_crackers()

@@ -1,0 +1,52 @@
+# Entities
+@disc(peg1, peg2, peg3, d1, d2, d3, d4, d5)
+@from(peg1, peg2, peg3, d1, d2, d3, d4, d5)
+@to(peg1, peg2, peg3, d1, d2, d3, d4, d5)
+
+# Actions
+move(disc, from, to): smaller(disc, to), on(disc, from), clear(disc), clear(to) > clear(from), !clear(to), on(disc, to), !on(disc, from)
+
+# Init
+smaller(d1, peg1)
+smaller(d2, peg1)
+smaller(d3, peg1)
+smaller(d4, peg1)
+smaller(d5, peg1)
+smaller(d1, peg2)
+smaller(d2, peg2)
+smaller(d3, peg3)
+smaller(d4, peg2)
+smaller(d5, peg2)
+smaller(d1, peg3)
+smaller(d2, peg3)
+smaller(d3, peg3)
+smaller(d4, peg3)
+smaller(d5, peg3)
+
+smaller(d2, d1)
+smaller(d3, d1)
+smaller(d4, d1)
+smaller(d5, d1)
+
+smaller(d3, d2)
+smaller(d4, d2)
+smaller(d5, d2)
+
+smaller(d4, d3)
+smaller(d5, d3)
+
+smaller(d5, d4)
+
+on(d1, peg1)
+on(d2, d1)
+on(d3, d2)
+on(d4, d3)
+on(d5, d4)
+clear(d5)
+clear(peg2)
+clear(peg3)
+
+# Goal
+goaldiscs(d1, d2, d3, d4, d5)
+goalpegs(peg1, peg2, peg3)
+goal(a, b, c, d, e, p1, p2, p3): goaldiscs(a, b, c, d, e), goalpegs(p1, p2, p3), on(b, a), on(c, b), on(d, c), on(e, d), on(a, p3)
