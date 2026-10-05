@@ -2,7 +2,7 @@
 ## A Classical Planner Implementation by Roberto Drassinower and Zoey Drassinower
 
 The Zoelver project is the result of hobby investigation into the field of classical planning. Our goal was to understand the current popular planning algorithms, and re-implement them in Rust.
-Problems can be specified in a custom specification language, similar (but notably distinct) to PDDL, with automated translation from PDDL (hopefully) coming.
+Problems can be specified in a custom specification language similar (but notably distinct) to PDDL. Like PDDL, it follows the STRIPS formalism with the addition of propositions and variables. Our language also supports "inferences" (equivalent to implication in formal logic). Modus ponens is automatically applied based on these, however modus tollens is not.
 
 Zoelver consists of 3 major parts:
 - the command-line interface
@@ -25,6 +25,5 @@ The solver implements a  number of popular planning strategies:
 ## Instructive Readings and Resources
 The following resources were instrumental in developing our understanding of classical planning beyond simple naive search, and are highly recommended.
 
-IW: 
-Forward Heuristics (hAdd, hMax):
-Approximate Width (BFS(f)):
+Novelty and Iterated Width: https://www.ijcai.org/proceedings/2021/0702.pdf
+How to compute forward Heuristics (hAdd, hMax): https://cw.fel.cvut.cz/old/_media/courses/a4m36pah/07_relaxation.pdf
